@@ -82,27 +82,63 @@ afterAll(async () => {
 })
 
 describe("cron services on an injected Db", () => {
-  it.effect("cleanupTaskEventLog deletes the rows older than 25 months", () =>
-    Effect.gen(function* () {
-      const old = yield* Effect.promise(() =>
-        eventAt(new Date("2024-09-14T02:59:59.999Z"))
-      )
-      const kept = yield* Effect.promise(() =>
-        eventAt(new Date("2024-09-14T03:00:00.000Z"))
-      )
+  it.effect(
+    "cleanupTaskEventLog deletes the rows before midnight in Rome of the day 25 months ago",
+    () =>
+      Effect.gen(function* () {
+        // 2024-09-14 starts at 22:00 UTC of the 13th (summer time)
+        const old = yield* Effect.promise(() =>
+          eventAt(new Date("2024-09-13T21:59:59.999Z"))
+        )
+        const kept = yield* Effect.promise(() =>
+          eventAt(new Date("2024-09-13T22:00:00.000Z"))
+        )
 
-      const deleted = yield* run(cleanupTaskEventLog(NOW))
+        const deleted = yield* run(cleanupTaskEventLog(NOW))
 
-      expect(deleted).toBe(1)
-      const remaining = yield* Effect.promise(() =>
-        testDb
-          .select({ id: taskEventLog.id })
-          .from(taskEventLog)
-          .orderBy(asc(taskEventLog.id))
-      )
-      expect(remaining.map(({ id }) => id)).toEqual([kept])
-      expect(remaining.map(({ id }) => id)).not.toContain(old)
-    })
+        expect(deleted).toBe(1)
+        const remaining = yield* Effect.promise(() =>
+          testDb
+            .select({ id: taskEventLog.id })
+            .from(taskEventLog)
+            .orderBy(asc(taskEventLog.id))
+        )
+        expect(remaining.map(({ id }) => id)).toEqual([kept])
+        expect(remaining.map(({ id }) => id)).not.toContain(old)
+      })
+  )
+
+  it.effect.each([
+    // After 22:00 UTC it is already the next day in Rome: the day 25 months
+    // before that one is kept whole, from its midnight in Rome
+    {
+      season: "summer time",
+      now: "2026-10-14T23:00:00.000Z",
+      before: "2024-09-14T21:59:59.999Z",
+      from: "2024-09-14T22:00:00.000Z",
+    },
+    {
+      season: "winter time",
+      now: "2026-12-14T23:30:00.000Z",
+      before: "2024-11-14T22:59:59.999Z",
+      from: "2024-11-14T23:00:00.000Z",
+    },
+  ])(
+    "cleanupTaskEventLog cuts at midnight in Rome also late in the UTC day ($season)",
+    ({ now, before, from }) =>
+      Effect.gen(function* () {
+        const old = yield* Effect.promise(() => eventAt(new Date(before)))
+        const kept = yield* Effect.promise(() => eventAt(new Date(from)))
+
+        const deleted = yield* run(cleanupTaskEventLog(new Date(now)))
+
+        expect(deleted).toBe(1)
+        const remaining = yield* Effect.promise(() =>
+          testDb.select({ id: taskEventLog.id }).from(taskEventLog)
+        )
+        expect(remaining.map(({ id }) => id)).toEqual([kept])
+        expect(remaining.map(({ id }) => id)).not.toContain(old)
+      })
   )
 })
 
