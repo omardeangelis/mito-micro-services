@@ -7,6 +7,7 @@ import Login from "../page"
 
 const testEnv = vi.hoisted(() => ({
   AUTH_TEST_LOGIN: undefined as string | undefined,
+  NODE_ENV: "test" as string,
 }))
 
 vi.mock("@mito/env", () => ({ env: testEnv }))
@@ -27,6 +28,7 @@ const renderPage = async (searchParams: Record<string, string> = {}) =>
 beforeEach(() => {
   vi.mocked(getPageSession).mockResolvedValue(null)
   testEnv.AUTH_TEST_LOGIN = undefined
+  testEnv.NODE_ENV = "test"
 })
 
 describe("pagina di login", () => {
@@ -57,6 +59,38 @@ describe("pagina di login", () => {
     await renderPage()
 
     expect(screen.getByLabelText("Email")).toBeTruthy()
+  })
+
+  it("con AUTH_TEST_LOGIN=true in development c'è l'accesso rapido", async () => {
+    testEnv.AUTH_TEST_LOGIN = "true"
+    testEnv.NODE_ENV = "development"
+
+    await renderPage()
+
+    expect(
+      screen.getByRole("button", { name: "Entra come admin" })
+    ).toBeTruthy()
+  })
+
+  it("fuori da development non c'è l'accesso rapido, neanche con AUTH_TEST_LOGIN=true", async () => {
+    testEnv.AUTH_TEST_LOGIN = "true"
+    testEnv.NODE_ENV = "production"
+
+    await renderPage()
+
+    expect(
+      screen.queryByRole("button", { name: "Entra come admin" })
+    ).toBeNull()
+  })
+
+  it("senza AUTH_TEST_LOGIN non c'è l'accesso rapido, neanche in development", async () => {
+    testEnv.NODE_ENV = "development"
+
+    await renderPage()
+
+    expect(
+      screen.queryByRole("button", { name: "Entra come admin" })
+    ).toBeNull()
   })
 
   it("con una sessione manda alla dashboard", async () => {

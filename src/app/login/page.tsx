@@ -11,6 +11,7 @@ export default async function Home({
   searchParams: { error?: string }
 }) {
   noStore()
+  const testLogin = env.AUTH_TEST_LOGIN === "true"
   const session = await getPageSession()
   if (session?.user.name) {
     redirect("/dashboard")
@@ -31,7 +32,12 @@ export default async function Home({
             {"Accesso non riuscito"}
           </p>
         )}
-        <LoginForm testLogin={env.AUTH_TEST_LOGIN === "true"} />
+        <LoginForm
+          testLogin={testLogin}
+          // Only in development: the server opens it only with the frontend
+          // on localhost too (devLogin)
+          devLogin={testLogin && env.NODE_ENV === "development"}
+        />
       </div>
     </main>
   )
