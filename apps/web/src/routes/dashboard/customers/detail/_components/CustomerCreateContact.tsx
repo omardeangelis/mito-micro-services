@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { canCreateContact } from "@mito/domain/contact/permissions"
 import { useCreateContact, useLoadActiveContact } from "@/api/task"
 import { ContactAlreadyActive } from "@mito/contract/errors"
+import { useCustomerAnnounce } from "./announce"
 
 type CustomerCreateContactProps = {
   customerId: string
@@ -63,6 +64,7 @@ const focusWhenRendered = (root: FocusRoot) => {
  */
 export const CustomerCreateContact = (props: CustomerCreateContactProps) => {
   const actor = useActor()
+  const announce = useCustomerAnnounce()
 
   const cardRef = useRef<HTMLDivElement>(null)
   // The sheet around the card, kept at click time: after the refresh the card
@@ -92,15 +94,13 @@ export const CustomerCreateContact = (props: CustomerCreateContactProps) => {
     []
   )
 
-  if (
-    !actor ||
-    !canCreateContact(actor, { operatorId: props.customerOperatorId })
-  )
-    return null
+  const mayCreate =
+    !!actor && canCreateContact(actor, { operatorId: props.customerOperatorId })
 
   const create = () => {
     if (pending) return
-    rootRef.current = cardRef.current?.closest("[role=dialog]") ?? document
+    rootRef.current =
+      cardRef.current?.closest("[data-customer-page]") ?? document
     start()
     // `mutateAsync` settles after an unmount, the per-call callbacks of
     // `mutate` don't: the toast and the refresh must still run
@@ -109,6 +109,7 @@ export const CustomerCreateContact = (props: CustomerCreateContactProps) => {
       .then(
         () => {
           handoffFocus.current = true
+          announce("Contatto creato")
           finishAfterRefresh(loadContact)
         },
         (error) => {
@@ -121,10 +122,19 @@ export const CustomerCreateContact = (props: CustomerCreateContactProps) => {
       )
   }
 
+  // AC11: whoever can't create it sees the text only
+  if (!mayCreate)
+    return (
+      <div className="rounded-card border border-border bg-card p-4">
+        <h2 className="mb-2 text-lg">Stato del cliente</h2>
+        <p className="text-sm">Il cliente non ha un contatto attivo</p>
+      </div>
+    )
+
   return (
     <div
       ref={cardRef}
-      className="rounded-card mt-8 border border-border bg-card p-4"
+      className="rounded-card border border-border bg-card p-4"
     >
       <h2 className="mb-2 text-lg">Stato del cliente</h2>
       <div className="flex flex-wrap items-center gap-4">

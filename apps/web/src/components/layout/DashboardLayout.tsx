@@ -91,15 +91,15 @@ export function DashboardLayout() {
             preference?.dashboardCollapsed ? "items-center px-2" : "px-2.5"
           )}
         >
-          <Link
-            to="/dashboard/"
-            className={cn(
-              "rounded-nav",
-              focusClass,
-              preference?.dashboardCollapsed ? null : "px-1.5"
-            )}
-          >
-            <li className="flex place-items-center gap-2">
+          <li>
+            <Link
+              to="/dashboard/"
+              className={cn(
+                "rounded-nav flex place-items-center gap-2",
+                focusClass,
+                preference?.dashboardCollapsed ? null : "px-1.5"
+              )}
+            >
               <img
                 src="/deutsche.png"
                 alt="business-logo"
@@ -111,64 +111,79 @@ export function DashboardLayout() {
                   Mito SRL
                 </span>
               )}
-            </li>
-          </Link>
-          <Link
-            to="/dashboard/"
-            className={cn(listItemClass(isDashboard), "mt-4")}
-          >
-            <li className={itemContentClass}>
-              <HomeIcon className={iconClass} />
-              {preference?.dashboardCollapsed ? null : (
-                <span className={labelClass}>Home</span>
-              )}
-            </li>
-          </Link>
-          <Link to="/dashboard/analisi" className={listItemClass(isAnalisi)}>
-            <li className={itemContentClass}>
-              <ChartColumnIcon className={iconClass} />
-              {preference?.dashboardCollapsed ? null : (
-                <span className={labelClass}>Analisi</span>
-              )}
-            </li>
-          </Link>
-          <Link
-            to="/dashboard/customers"
-            className={listItemClass(isCustomers)}
-          >
-            <li className={itemContentClass}>
-              <UserIcon className={iconClass} />
-              {preference?.dashboardCollapsed ? null : (
-                <span className={labelClass}>Clienti</span>
-              )}
-            </li>
-          </Link>
-          <Link to="/dashboard/pratiche" className={listItemClass(isPratiche)}>
-            <li className={itemContentClass}>
-              <FolderIcon className={iconClass} />
-              {preference?.dashboardCollapsed ? null : (
-                <span className={labelClass}>Pratiche</span>
-              )}
-            </li>
-          </Link>
-          <Link to="/dashboard/contatti" className={listItemClass(isContatti)}>
-            <li className={itemContentClass}>
-              <PhoneCall className={iconClass} />
-              {preference?.dashboardCollapsed ? null : (
-                <span className={labelClass}>Chiamate</span>
-              )}
-            </li>
-          </Link>
+            </Link>
+          </li>
+          <li className="mt-4">
+            <Link to="/dashboard/" className={listItemClass(isDashboard)}>
+              <span className={itemContentClass}>
+                <HomeIcon className={iconClass} />
+                {preference?.dashboardCollapsed ? null : (
+                  <span className={labelClass}>Home</span>
+                )}
+              </span>
+            </Link>
+          </li>
+          <li>
+            <Link to="/dashboard/analisi" className={listItemClass(isAnalisi)}>
+              <span className={itemContentClass}>
+                <ChartColumnIcon className={iconClass} />
+                {preference?.dashboardCollapsed ? null : (
+                  <span className={labelClass}>Analisi</span>
+                )}
+              </span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              to="/dashboard/customers"
+              className={listItemClass(isCustomers)}
+            >
+              <span className={itemContentClass}>
+                <UserIcon className={iconClass} />
+                {preference?.dashboardCollapsed ? null : (
+                  <span className={labelClass}>Clienti</span>
+                )}
+              </span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              to="/dashboard/pratiche"
+              className={listItemClass(isPratiche)}
+            >
+              <span className={itemContentClass}>
+                <FolderIcon className={iconClass} />
+                {preference?.dashboardCollapsed ? null : (
+                  <span className={labelClass}>Pratiche</span>
+                )}
+              </span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              to="/dashboard/contatti"
+              className={listItemClass(isContatti)}
+            >
+              <span className={itemContentClass}>
+                <PhoneCall className={iconClass} />
+                {preference?.dashboardCollapsed ? null : (
+                  <span className={labelClass}>Chiamate</span>
+                )}
+              </span>
+            </Link>
+          </li>
           {/* Admins only (AC1, AC28) */}
           {isAdmin ? (
-            <Link to="/dashboard/import" className={listItemClass(isImport)}>
-              <li className={itemContentClass}>
-                <UploadIcon className={iconClass} />
-                {preference?.dashboardCollapsed ? null : (
-                  <span className={labelClass}>Import</span>
-                )}
-              </li>
-            </Link>
+            <li>
+              <Link to="/dashboard/import" className={listItemClass(isImport)}>
+                <span className={itemContentClass}>
+                  <UploadIcon className={iconClass} />
+                  {preference?.dashboardCollapsed ? null : (
+                    <span className={labelClass}>Import</span>
+                  )}
+                </span>
+              </Link>
+            </li>
           ) : null}
         </ul>
         <div
@@ -191,6 +206,11 @@ export function DashboardLayout() {
             variant="ghost"
             size="icon"
             onClick={toggleCollapse}
+            aria-label={
+              preference?.dashboardCollapsed
+                ? "Apri barra laterale"
+                : "Chiudi barra laterale"
+            }
             className={cn(
               "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
               focusClass

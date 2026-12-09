@@ -30,6 +30,8 @@ Una review sul movimento non lo segnala come incoerenza con gli altri menu.
 
 Una review sul movimento non lo segnala come difetto di PR3: lo rimanda a quella voce.
 
+**Eccezione, 2026-12-09:** la conferma all'uscita della scheda cliente (`useExitGuard.tsx`, scheda-cliente-tre-colonne, AC32) non usa la `Dialog` ma `AlertDialog` di Radix con le stesse classi, e anima solo con `motion-safe:` (`motion-safe:data-[state=open]:animate-in`, `motion-safe:data-[state=closed]:animate-out`): con `prefers-reduced-motion` non si muove. È la strada per il primitivo quando lo si correggerà: un `motion-reduce:animate-none` aggiunto alle classi non basta, perché perde contro i selettori `data-[state]`, che pesano di più. Le altre modali restano come sopra.
+
 ## Il dettaglio del contatto: la Sheet esce senza animazione
 
 **Decisa il 2026-10-17 nel piano di PR5b (P17, `design-engineer`), applicata il 2026-10-18.** Eccezione voluta.

@@ -278,13 +278,18 @@ export const customerOptions = (run: Run, id: string) =>
 export const useCustomer = (id: string) =>
   useQuery({ ...customerOptions(useRun(), id), ...routeErrorWhenEmpty })
 
-/** The practices of a customer, with its role (`GET /customer/:id/practices`) */
+/**
+ * The practices of a customer, with its role (`GET /customer/:id/practices`):
+ * the customer page can't show without them, so a failed first read reaches
+ * the route's error page
+ */
 export const useCustomerPractices = (id: string) =>
-  useQuery(
-    optionQuery(useRun(), customerKeys.practices(id), (client) =>
+  useQuery({
+    ...optionQuery(useRun(), customerKeys.practices(id), (client) =>
       client.customer.getAllPraticaByCustomer({ params: { id } })
-    )
-  )
+    ),
+    ...routeErrorWhenEmpty,
+  })
 
 /**
  * The customers of a practice, with their operator and role

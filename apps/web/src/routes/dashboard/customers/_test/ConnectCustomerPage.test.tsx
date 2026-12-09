@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it } from "vitest"
 import { PracticeExists } from "@mito/contract/errors"
@@ -14,7 +14,7 @@ const PATH = "/dashboard/customers/customer-1/connect"
 
 const setup = async (backend = fakeCustomers()) => {
   const user = userEvent.setup()
-  renderCustomers(PATH, backend, {
+  const { router } = renderCustomers(PATH, backend, {
     ui: <ConnectCustomerPage />,
     route: "/dashboard/customers/:id/connect",
   })
@@ -27,6 +27,7 @@ const setup = async (backend = fakeCustomers()) => {
   return {
     user,
     backend,
+    router,
     type: (label: string, text: string) =>
       user.type(screen.getByLabelText(label), text),
     pick,
@@ -83,6 +84,29 @@ describe("ConnectCustomerPage, la pratica", () => {
       },
     })
     expect(created!.pratica.dataLiquidazione).toBeInstanceOf(Date)
+  })
+
+  it("torna alla scheda con la lista da cui l'utente era venuto (AC4)", async () => {
+    const page = await setup()
+    await act(() =>
+      page.router.navigate(PATH, {
+        replace: true,
+        state: { list: "/dashboard/customers?page=7" },
+      })
+    )
+
+    await page.fillPractice()
+    await page.pick("Punto Vendita", "Milano")
+    await page.pick("Regione", "Lombardia")
+    await page.submit()
+
+    await screen.findByText("altra pagina")
+    expect(page.router.state.location.pathname).toBe(
+      "/dashboard/customers/customer-1"
+    )
+    expect(page.router.state.location.state).toEqual({
+      list: "/dashboard/customers?page=7",
+    })
   })
 
   it("senza i campi obbligatori non salva", async () => {

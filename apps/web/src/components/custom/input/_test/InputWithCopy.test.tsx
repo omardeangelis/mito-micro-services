@@ -30,3 +30,20 @@ describe("InputWithCopy", () => {
     ).toBeInTheDocument()
   })
 })
+
+describe("InputWithCopy, con copyLabel", () => {
+  it("il pulsante prende il nome dato (scheda-cliente-tre-colonne, D6)", () => {
+    render(
+      <InputWithCopy
+        copyLabel="Copia codice fiscale"
+        canCopy
+        value="RSSMRA80A01H501U"
+        readOnly
+      />
+    )
+
+    expect(
+      screen.getByRole("button", { name: "Copia codice fiscale" })
+    ).toBeInTheDocument()
+  })
+})

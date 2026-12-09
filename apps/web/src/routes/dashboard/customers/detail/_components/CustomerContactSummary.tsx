@@ -13,6 +13,7 @@ import { bandOf } from "@mito/domain/contact/priority"
 import { romeDay } from "@mito/domain/contact/time"
 import { formatDateAsDMY } from "@mito/client/format"
 import { type ContactDetail } from "@mito/contract/task"
+import { CustomerAlertBox } from "./CustomerAlertBox"
 
 type CustomerContactSummaryProps = {
   customerId: string
@@ -21,7 +22,10 @@ type CustomerContactSummaryProps = {
     "id" | "state" | "priority" | "operator"
   >
   /** The open alert of the contact, if it has one. */
-  alert: Pick<NonNullable<ContactDetail["alert"]>, "deadline"> | null
+  alert:
+    | (Pick<NonNullable<ContactDetail["alert"]>, "deadline"> &
+        Partial<Pick<NonNullable<ContactDetail["alert"]>, "message">>)
+    | null
 }
 
 /** A term and its value; the value is its own element. */
@@ -29,7 +33,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
       <dt className="text-sm font-medium">{label}</dt>
-      <dd className="flex min-w-0 flex-wrap items-center gap-2 break-words text-sm">
+      <dd className="flex min-w-0 flex-wrap items-center gap-2 text-sm [overflow-wrap:anywhere] [&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:max-w-full [&_[data-slot=badge]]:shrink [&_[data-slot=badge]]:whitespace-normal">
         {children}
       </dd>
     </div>
@@ -51,7 +55,7 @@ export const CustomerContactSummary = (props: CustomerContactSummaryProps) => {
   const alertDay = alert ? romeDay(alert.deadline) : null
 
   return (
-    <div className="rounded-card mt-8 border border-border bg-card p-4">
+    <div className="@container rounded-card border border-border bg-card p-4">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 className="text-lg">Stato del cliente</h2>
         <Link
@@ -62,7 +66,7 @@ export const CustomerContactSummary = (props: CustomerContactSummaryProps) => {
           Gestisci contatto
         </Link>
       </div>
-      <dl className="grid grid-cols-2 items-start gap-4 lg:grid-cols-4">
+      <dl className="@[560px]:grid-cols-4 grid grid-cols-2 items-start gap-4">
         <Field label="Stato">
           <TaskStatusBadge
             status={contact.state ?? "nessuno"}
@@ -88,6 +92,7 @@ export const CustomerContactSummary = (props: CustomerContactSummaryProps) => {
           )}
         </Field>
       </dl>
+      {alert ? <CustomerAlertBox alert={alert} /> : null}
     </div>
   )
 }
