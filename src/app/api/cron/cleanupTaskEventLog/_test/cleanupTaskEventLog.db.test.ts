@@ -32,8 +32,11 @@ vi.mock("@sentry/nextjs", async (importOriginal) => ({
 
 /** 05:00 in Italy, when the night's crons have run. */
 const NOW = new Date("2026-10-14T03:00:00.000Z")
-/** Twenty-five months before NOW: a row created then is kept, a millisecond before goes. */
-const CUTOFF = new Date("2024-09-14T03:00:00.000Z")
+/**
+ * Midnight in Rome of the day 25 months before NOW (2024-09-14, summer time):
+ * a row created then is kept, a millisecond before goes
+ */
+const CUTOFF = new Date("2024-09-13T22:00:00.000Z")
 
 const url = "http://localhost/api/cron/cleanupTaskEventLog"
 
@@ -122,7 +125,7 @@ describe("cron cleanupTaskEventLog (comportamento attuale)", () => {
     expect(await remainingIds()).toEqual([justAfterCutoff, now])
   })
 
-  it("una riga di esattamente 25 mesi non viene cancellata, una di un millisecondo più vecchia sì", async () => {
+  it("una riga della mezzanotte di Roma di 25 mesi fa non viene cancellata, una di un millisecondo più vecchia sì", async () => {
     const atCutoff = await eventAt(CUTOFF)
     await eventAt(new Date(CUTOFF.getTime() - 1))
 
