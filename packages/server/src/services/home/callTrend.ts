@@ -4,7 +4,7 @@ import { todayHours } from "@mito/domain/analytics/hours"
 import { presetRange } from "@mito/domain/analytics/window"
 import { romeDay } from "@mito/domain/contact/time"
 import { type Db, type DbError } from "../../effect/db"
-import { type CallsRegistryMissing } from "../export/callStats"
+import { type CallsRegistryMissing } from "../calls/registry"
 import { callDaysOf, callsByHour } from "../analytics/calls"
 
 /**

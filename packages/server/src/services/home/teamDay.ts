@@ -1,6 +1,6 @@
 import { Clock, Effect } from "effect"
 import { type Db, type DbError } from "../../effect/db"
-import { type CallsRegistryMissing } from "../export/callStats"
+import { type CallsRegistryMissing } from "../calls/registry"
 import { teamMembers } from "../import/wave/team"
 import { teamCallsToday } from "./team"
 

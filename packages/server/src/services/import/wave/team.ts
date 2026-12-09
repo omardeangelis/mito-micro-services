@@ -9,7 +9,7 @@ import { periodBounds } from "@mito/domain/export/period"
 import { type Day, addDays, daysSince } from "@mito/domain/wave/days"
 import { query } from "../../../effect/db"
 import { romeDayOf } from "../../../shared/sql"
-import { isCallIn } from "../../export/callStats"
+import { isCallIn } from "../../calls/registry"
 import { isToCall } from "./parts"
 
 // The team of the Wave page (spec assegnazione-wave, Definizioni, AC12, AC19,

@@ -10,7 +10,7 @@ import {
   callsRegistryAt,
   type CallsRegistryMissing,
   isCallIn,
-} from "../export/callStats"
+} from "../calls/registry"
 
 /** The numbers of «Il mio oggi», as `MyDay` of @mito/contract. */
 export type MyDay = { calls: number; answered: number; appointments: number }

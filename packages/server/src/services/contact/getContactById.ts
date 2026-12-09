@@ -17,7 +17,7 @@ import {
   type CallsRegistryMissing,
   callsRegistryAt,
   isCallIn,
-} from "../export/callStats"
+} from "../calls/registry"
 import { activeTaskIdOf } from "./activeContact"
 import { customerAlerts } from "./customerAlerts"
 import { ContactNotFound } from "./errors"

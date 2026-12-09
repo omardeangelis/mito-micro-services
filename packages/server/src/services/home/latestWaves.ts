@@ -3,7 +3,7 @@ import { Clock, Effect } from "effect"
 import { importRun } from "@mito/db/schema/importRun"
 import { romeToday } from "@mito/domain/wave/days"
 import { query } from "../../effect/db"
-import { callsRegistryAt } from "../export/callStats"
+import { callsRegistryAt } from "../calls/registry"
 import { classifiedCustomers, partCounts, partOf } from "../import/wave/parts"
 import { waveName, waveStatus } from "../import/wave/read"
 import {

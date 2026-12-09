@@ -19,7 +19,7 @@ import {
 import {
   type CallsRegistryMissing,
   callsRegistryAt,
-} from "../../export/callStats"
+} from "../../calls/registry"
 import {
   type AssignReceiver,
   BUDGET_MS,

@@ -7,7 +7,7 @@ import { alert, task } from "@mito/db/schema/task"
 import { taskEventLog } from "@mito/db/schema/taskEventLog"
 import { type DbClient, query } from "../../../effect/db"
 import { openAlertOf } from "../../contact/getContacts"
-import { isCallIn } from "../../export/callStats"
+import { isCallIn } from "../../calls/registry"
 
 // The customers of a Wave by part, by the state of their active contact and
 // by origin (spec assegnazione-wave, Definizioni, AC5, AC19, AC29; D10). One
