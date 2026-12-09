@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ErrorPage } from "../ErrorPage"
@@ -50,7 +50,8 @@ describe("copying the code (AC8)", () => {
     await user.click(codeButton())
 
     expect(writeText).toHaveBeenCalledWith(CODE)
-    expect(screen.getByText("Codice copiato")).toBeInTheDocument()
+    // The check comes when the copy's promise resolves, after the click
+    expect(await screen.findByText("Codice copiato")).toBeInTheDocument()
     expect(codeButton()).toHaveTextContent(CODE)
 
     await act(async () => {
@@ -68,11 +69,14 @@ describe("copying the code (AC8)", () => {
     renderPage()
 
     await user.click(codeButton())
-    expect(screen.getByText("Codice copiato")).toBeInTheDocument()
+    expect(await screen.findByText("Codice copiato")).toBeInTheDocument()
     await user.click(codeButton())
 
-    expect(screen.queryByText("Codice copiato")).not.toBeInTheDocument()
-    expect(window.getSelection()?.toString()).toBe(CODE)
+    // The selection comes when the copy's promise rejects, after the click
+    await waitFor(() => {
+      expect(window.getSelection()?.toString()).toBe(CODE)
+      expect(screen.queryByText("Codice copiato")).not.toBeInTheDocument()
+    })
   })
 
   it("says nothing and selects the code, when the copy fails", async () => {
@@ -81,8 +85,10 @@ describe("copying the code (AC8)", () => {
 
     await user.click(codeButton())
 
-    expect(screen.queryByText("Codice copiato")).not.toBeInTheDocument()
-    expect(window.getSelection()?.toString()).toBe(CODE)
+    await waitFor(() => {
+      expect(window.getSelection()?.toString()).toBe(CODE)
+      expect(screen.queryByText("Codice copiato")).not.toBeInTheDocument()
+    })
   })
 })
 
