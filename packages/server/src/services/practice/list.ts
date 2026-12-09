@@ -1,5 +1,5 @@
 import { and, asc, countDistinct, desc, eq, ilike, inArray } from "drizzle-orm"
-import { type PgColumn, union } from "drizzle-orm/pg-core"
+import { type PgColumn } from "drizzle-orm/pg-core"
 import { Effect } from "effect"
 import { practices } from "@mito/db/schema/pratiche"
 import { operators } from "@mito/db/schema/operators"
@@ -121,9 +121,12 @@ export const listPractices = Effect.fn("practice.listPractices")(function* (
       .where(filterQuery)
   )
 
-  const data = query((client) => {
-    const customersName = client
-      .select({
+  // DISTINCT: a practice with two customers joins twice and shows once. The
+  // ORDER BY of a SELECT DISTINCT may use only selected columns, so the
+  // operator's name is selected; on equal values the practice ID decides
+  const data = query((client) =>
+    client
+      .selectDistinct({
         id: practices.id,
         praticaId: practices.praticaId,
         productId: practices.productId,
@@ -146,40 +149,10 @@ export const listPractices = Effect.fn("practice.listPractices")(function* (
       .innerJoin(customers, eq(customers.id, customerToPratica.customerId))
       .leftJoin(operators, eq(operators.id, practices.operatorId))
       .where(filterQuery)
-
-    // La union si ordina solo per colonne del risultato: per questo il nome
-    // dell'operatore è nella select. A pari valore decide l'ID pratica
-    return union(
-      customersName,
-      client
-        .select({
-          id: practices.id,
-          praticaId: practices.praticaId,
-          productId: practices.productId,
-          importoFinanziato: numericText(practices.importoFinanziato),
-          importoErogato: practices.importoErogato,
-          dataLiquidazione: practices.dataLiquidazione,
-          stato: practices.state,
-          importoRata: practices.importoRata,
-          rateTotali: practices.rateTotali,
-          ratePagate: practices.ratePagate,
-          updatedAt: practices.updatedAt,
-          createdAt: practices.createdAt,
-          operatore: operators.name,
-        })
-        .from(practices)
-        .innerJoin(
-          customerToPratica,
-          eq(practices.praticaId, customerToPratica.praticaId)
-        )
-        .innerJoin(customers, eq(customers.id, customerToPratica.customerId))
-        .leftJoin(operators, eq(operators.id, practices.operatorId))
-        .where(filterQuery)
-    )
+      .orderBy(sortedFn(order_by()), asc(practices.praticaId))
       .limit(perPage)
       .offset((page - 1) * perPage)
-      .orderBy(sortedFn(order_by()), asc(practices.praticaId))
-  })
+  )
 
   return yield* Effect.all({ total, data }, { concurrency: "unbounded" })
 })
