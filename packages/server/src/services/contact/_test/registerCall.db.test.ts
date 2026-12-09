@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach } from "vitest"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Clock, Effect } from "effect"
 import { TestClock } from "effect/testing"
 import { asc, eq } from "drizzle-orm"
 import { type Role } from "@mito/domain/contact/permissions"
@@ -784,6 +784,49 @@ describe("registerCall: lo stesso invio (AC11, D5)", () => {
         expect(byAdmin).toEqual(new RequestIdConflict())
         expect(onOther).toEqual(new RequestIdConflict())
         expect(yield* snapshot(other.customer.id)).toEqual(before)
+      })
+  )
+})
+
+describe("registerCall: una chiamata, un istante (AC16)", () => {
+  it.effect(
+    "con un orologio che avanza a ogni lettura, la chiamata, il contatto e la chiusura dell'alert hanno lo stesso istante",
+    () =>
+      Effect.gen(function* () {
+        const operator = yield* given(() => createOperator())
+        const { customer, contact, open } = yield* contactOf(
+          operator,
+          "richiamare",
+          FUTURE
+        )
+        // Hand-written, as the step clock of services/import/_test: every
+        // read is a millisecond later, which TestClock cannot do. Only the
+        // milliseconds step: the spans of Effect.fn read the nanoseconds
+        let millis = NOW.getTime()
+        const next = () => millis++
+        const clock: Clock.Clock = {
+          currentTimeMillisUnsafe: next,
+          currentTimeMillis: Effect.sync(next),
+          currentTimeNanosUnsafe: () => 0n,
+          currentTimeNanos: Effect.succeed(0n),
+          monotonicTimeNanosUnsafe: () => 0n,
+          monotonicTimeNanos: Effect.succeed(0n),
+          sleep: () => Effect.void,
+        }
+
+        yield* press(operator, {
+          taskId: contact.id,
+          outcome: "richiamare",
+          workingAlertId: open!.id,
+          confirmedAlertId: open!.id,
+          callback: { day: "2026-11-20" },
+        }).pipe(Effect.provideService(Clock.Clock, clock))
+
+        const [call] = yield* callsOf(customer.id)
+        expect(millis).toBeGreaterThan(NOW.getTime())
+        expect(call!.createdAt).toEqual(NOW)
+        expect((yield* alertRow(open!.id)).resolvedAt).toEqual(NOW)
+        expect((yield* taskRow(contact.id)).closedAt).toEqual(NOW)
       })
   )
 })
