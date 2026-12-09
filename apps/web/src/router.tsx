@@ -17,6 +17,13 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
           Component: (await import("./routes/dev/UiShowcase")).UiShowcase,
         }),
       },
+      {
+        path: "/_dev/scheda-cliente/:id",
+        lazy: async () => ({
+          Component: (await import("./routes/dev/scheda-cliente/SchedaCliente"))
+            .SchedaCliente,
+        }),
+      },
     ]
   : []
 

@@ -196,3 +196,20 @@ describe("la voce 'Import' (AC1, AC28)", () => {
     ).toEqual(["Import"])
   })
 })
+
+describe("la barra laterale per chi usa un lettore di schermo (AC35 della scheda cliente)", () => {
+  it("il pulsante che chiude la barra si chiama «Chiudi barra laterale»", () => {
+    render(<DashboardLayout />)
+
+    expect(
+      screen.getByRole("button", { name: "Chiudi barra laterale" })
+    ).toBeInTheDocument()
+  })
+
+  it("ogni voce dell'elenco sta dentro un elenco", () => {
+    render(<DashboardLayout />)
+
+    for (const item of screen.getAllByRole("listitem"))
+      expect(item.parentElement?.tagName).toMatch(/^(UL|OL)$/)
+  })
+})

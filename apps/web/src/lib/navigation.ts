@@ -18,7 +18,7 @@ export const toPath = (href: string) => {
     : href
 }
 
-type NavigateOptions = { scroll?: boolean }
+type NavigateOptions = { scroll?: boolean; state?: unknown }
 
 export const useRouter = () => {
   const navigate = useNavigate()
@@ -32,6 +32,7 @@ export const useRouter = () => {
       void navigate(path, {
         replace: path === `${pathname}${search}${hash}`,
         preventScrollReset: options?.scroll === false,
+        state: options?.state,
       })
     },
     [navigate]
@@ -41,6 +42,7 @@ export const useRouter = () => {
       void navigate(toPath(href), {
         replace: true,
         preventScrollReset: options?.scroll === false,
+        state: options?.state,
       }),
     [navigate]
   )

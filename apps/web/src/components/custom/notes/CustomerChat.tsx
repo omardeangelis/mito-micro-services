@@ -18,7 +18,7 @@ import {
   type FormEvent,
   type PropsWithChildren,
 } from "react"
-import { useSearchParams } from "react-router"
+import { useLocation, useSearchParams } from "react-router"
 import { type ChatMessage } from "@mito/contract/chat"
 import { MAX_CHAT_LIMIT } from "@mito/domain/constants/chat"
 import { formatDateAsDMHM } from "@mito/client/format"
@@ -151,12 +151,23 @@ let focusOnStart: string | null = null
 
 type SectionProps = ComponentProps<"section">
 
+/**
+ * The right column of the customer's page (scheda-cliente-tre-colonne, D4):
+ * no accordion, the title is the section's
+ */
+type Layout = "column"
+
+// From 1280 px the list fills the column; below, as in the accordion
+const COLUMN_LIST =
+  "relative max-h-96 overflow-y-auto px-1 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring xl:max-h-none xl:min-h-0 xl:flex-1"
+
 type CustomerChatProps = {
   customerId: string
   chatId: number
   messages: readonly MessageResponse[]
   total: number
   limit: number
+  layout?: Layout
 } & Omit<SectionProps, "id">
 
 export function CustomerChat({
@@ -165,8 +176,11 @@ export function CustomerChat({
   limit,
   messages,
   total,
+  layout,
+  className,
   ...rest
 }: CustomerChatProps) {
+  const column = layout === "column"
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const fieldRef = useRef<HTMLTextAreaElement | null>(null)
   const pendingCounter = useRef(0)
@@ -184,20 +198,29 @@ export function CustomerChat({
   const sending = pending.some((note) => note.id === undefined)
 
   const [, setSearchParams] = useSearchParams()
+  // The entry keeps its state: the customer page reads its list there (AC4)
+  const { state } = useLocation() as { state: unknown }
   // Five more at a time, up to the most the server returns: there the button
   // goes, as it does when no note is left
   const canLoadMore = total > limit && limit < MAX_CHAT_LIMIT
+  // The notes on the page when "Carica altri messaggi" was clicked: the
+  // column announces the ones loaded once they are drawn
+  const loadedFromRef = useRef<{ limit: number; ids: Set<number> } | null>(null)
   // Older notes appear at the top, next to the button: nothing scrolls
   const incrementLimit = useCallback(() => {
+    loadedFromRef.current = {
+      limit,
+      ids: new Set(messagesRef.current.map((m) => m.id)),
+    }
     setSearchParams(
       (current) => {
         const next = new URLSearchParams(current)
         next.set("limit", String(Math.min(limit + 5, MAX_CHAT_LIMIT)))
         return next
       },
-      { replace: true, preventScrollReset: true }
+      { replace: true, preventScrollReset: true, state }
     )
-  }, [limit, setSearchParams])
+  }, [limit, setSearchParams, state])
 
   // The operator signed in, from the current user: undefined until it loads
   const operatorId = useActor()?.operatorId
@@ -240,6 +263,27 @@ export function CustomerChat({
     },
     [customerId]
   )
+
+  // In the column, the notes loaded are announced; once the button is gone,
+  // the focus it had goes to the oldest of them, at the top of the list
+  useEffect(() => {
+    const from = loadedFromRef.current
+    if (!column || from === null || limit <= from.limit) return
+    loadedFromRef.current = null
+    // The older notes, above the first one already shown
+    const firstShown = messages.findIndex((m) => from.ids.has(m.id))
+    const loaded = firstShown === -1 ? messages : messages.slice(0, firstShown)
+    notes.announce(
+      loaded.length === 1 ? "1 nota caricata" : `${loaded.length} note caricate`
+    )
+    if (canLoadMore || loaded.length === 0) return
+    // Only if the focus went with the button: not where the operator put it
+    const active = document.activeElement
+    if (active !== null && active !== document.body) return
+    scrollRef.current
+      ?.querySelector<HTMLElement>(`[data-note-row="${loaded[0]!.id}"]`)
+      ?.focus()
+  }, [column, limit, messages, canLoadMore, notes])
 
   useEffect(() => showChat(customerId), [customerId])
   useEffect(() => {
@@ -376,8 +420,101 @@ export function CustomerChat({
     }
   }
 
+  const loadMore = canLoadMore ? (
+    <Button variant="link" onClick={incrementLimit}>
+      Carica altri messaggi
+    </Button>
+  ) : null
+  const noteRows = (
+    <div ref={contentRef}>
+      {rows.map((row, index) => (
+        <Fragment key={row.key}>
+          <CustomerNote
+            id={row.id}
+            content={row.content}
+            sendDate={row.sendDate}
+            operatorId={row.operatorId}
+            sending={row.sending}
+            deleting={row.deleting}
+            deletable={row.deletable}
+            layout={layout}
+            onDeleteStart={handleDeleteStart}
+            onDeleted={handleDeleted}
+            onDeleteFailed={handleDeleteFailed}
+          />
+          {index !== rows.length - 1 ? (
+            <hr className="mb-2 border border-border" />
+          ) : null}
+        </Fragment>
+      ))}
+    </div>
+  )
+  const noteField = (
+    <Textarea
+      ref={fieldRef}
+      placeholder="Scrivi qua il tuo messaggio"
+      name="content"
+      value={content}
+      onChange={(event) => typeUnsentNote(customerId, event.target.value)}
+      aria-describedby={failed ? failedId : undefined}
+      // Two rows in the column: the list keeps the height
+      className={column ? "h-14 min-h-0" : undefined}
+    />
+  )
+  const failure = failed ? (
+    <p
+      id={failedId}
+      role="alert"
+      className={cn(
+        "text-destructive-text text-sm",
+        column ? undefined : "-mt-4"
+      )}
+    >
+      Nota non inviata, riprova
+    </p>
+  ) : null
+  const comment = (
+    <Button
+      aria-busy={sending}
+      aria-disabled={sending}
+      type="submit"
+      variant={sending ? "disabled" : "default"}
+    >
+      Commenta
+      {sending ? (
+        <LoadingSpinner className="ml-2 h-4 w-4 motion-reduce:animate-none" />
+      ) : null}
+    </Button>
+  )
+
+  if (column) {
+    return (
+      <section
+        {...rest}
+        className={cn("flex flex-col gap-2 xl:min-h-0 xl:flex-1", className)}
+      >
+        {loadMore}
+        <div
+          role="region"
+          aria-label="Elenco note"
+          tabIndex={0}
+          className={COLUMN_LIST}
+          ref={listRef}
+          onScroll={handleListScroll}
+        >
+          {noteRows}
+        </div>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-2 pt-2">
+          {noteField}
+          {failure}
+          <div className="flex items-center justify-end">{comment}</div>
+        </form>
+      </section>
+    )
+  }
+
   return (
-    <section {...rest}>
+    <section {...rest} className={className}>
       <div className="rounded-md border border-border p-4">
         <div className="flex w-full items-center justify-between">
           <div className="flex items-center gap-4">
@@ -391,75 +528,24 @@ export function CustomerChat({
         <AccordionContent>
           <div className="p-4">
             <div className="flex flex-col gap-4">
-              {canLoadMore ? (
-                <Button variant="link" onClick={incrementLimit}>
-                  Carica altri messaggi
-                </Button>
-              ) : null}
+              {loadMore}
 
               <div
                 className="relative max-h-96 overflow-y-auto"
                 ref={listRef}
                 onScroll={handleListScroll}
               >
-                <div ref={contentRef}>
-                  {rows.map((row, index) => (
-                    <Fragment key={row.key}>
-                      <CustomerNote
-                        id={row.id}
-                        content={row.content}
-                        sendDate={row.sendDate}
-                        operatorId={row.operatorId}
-                        sending={row.sending}
-                        deleting={row.deleting}
-                        deletable={row.deletable}
-                        onDeleteStart={handleDeleteStart}
-                        onDeleted={handleDeleted}
-                        onDeleteFailed={handleDeleteFailed}
-                      />
-                      {index !== rows.length - 1 ? (
-                        <hr className="mb-2 border border-border" />
-                      ) : null}
-                    </Fragment>
-                  ))}
-                </div>
+                {noteRows}
               </div>
             </div>
           </div>
           <form onSubmit={handleSubmit}>
             <div className="mt-8 flex flex-col gap-6">
-              <Textarea
-                ref={fieldRef}
-                placeholder="Scrivi qua il tuo messaggio"
-                name="content"
-                value={content}
-                onChange={(event) =>
-                  typeUnsentNote(customerId, event.target.value)
-                }
-                aria-describedby={failed ? failedId : undefined}
-              />
-              {failed ? (
-                <p
-                  id={failedId}
-                  role="alert"
-                  className="text-destructive-text -mt-4 text-sm"
-                >
-                  Nota non inviata, riprova
-                </p>
-              ) : null}
+              {noteField}
+              {failure}
             </div>
             <div className="mt-8 flex items-center justify-end gap-4">
-              <Button
-                aria-busy={sending}
-                aria-disabled={sending}
-                type="submit"
-                variant={sending ? "disabled" : "default"}
-              >
-                Commenta
-                {sending ? (
-                  <LoadingSpinner className="ml-2 h-4 w-4 motion-reduce:animate-none" />
-                ) : null}
-              </Button>
+              {comment}
             </div>
           </form>
         </AccordionContent>
@@ -473,13 +559,18 @@ type CustomerNewChatProps = {
   /** How many notes the started chat shows: the `limit` of the address */
   limit?: number
   className?: string
+  layout?: Layout
 }
 
 export function CustomerNewChat({
   customerId,
   limit = 5,
   className,
+  layout,
 }: CustomerNewChatProps) {
+  const column = layout === "column"
+  // Under the section's h2 «Note» in the column
+  const Title = column ? "h3" : "h4"
   const failedId = useId()
   const [failed, setFailed] = useState(false)
   // The last note deleted takes the chat with it: the focus comes here
@@ -514,9 +605,19 @@ export function CustomerNewChat({
 
   return (
     <section className={cn("bg-card shadow-card", className)}>
-      <div className="rounded-md border border-border p-8">
-        <div className="flex items-center justify-between">
-          <h4 className="font-medium">Inizia una nuova chat</h4>
+      <div
+        className={cn(
+          "rounded-md border border-border",
+          column ? "p-4" : "p-8"
+        )}
+      >
+        <div
+          className={cn(
+            "flex items-center justify-between",
+            column && "flex-wrap gap-3"
+          )}
+        >
+          <Title className="font-medium">Inizia una nuova chat</Title>
           <Button
             ref={startRef}
             onClick={handleCreateNewChat}
@@ -554,6 +655,7 @@ type CustomerNoteProps = Omit<MessageResponse, "id"> & {
   deleting: boolean
   /** The trash: only on a saved note of the operator */
   deletable: boolean
+  layout?: Layout | undefined
   onDeleteStart: (id: number) => void
   onDeleted: () => void
   onDeleteFailed: (id: number) => void
@@ -568,10 +670,14 @@ const CustomerNote = memo(function CustomerNote({
   sending,
   deleting,
   deletable,
+  layout,
   onDeleteStart,
   onDeleted,
   onDeleteFailed,
 }: CustomerNoteProps) {
+  const column = layout === "column"
+  // Under the section's h2 «Note» in the column
+  const Author = column ? "h3" : "h6"
   // The note is drawn at once; the author's name comes when it is there. No
   // skeleton: it would pulse for ever if the lookup never answers
   // An id no operator can have (0, a negative one) is not looked up
@@ -594,18 +700,25 @@ const CustomerNote = memo(function CustomerNote({
   return (
     <article
       aria-busy={sending || deleting}
-      className="group relative flex w-full items-center gap-4 py-4"
+      // In the column the focus comes here after "Carica altri messaggi"
+      tabIndex={column && id !== undefined ? -1 : undefined}
+      data-note-row={column ? id : undefined}
+      className={cn(
+        "group relative flex w-full items-center gap-4 py-4",
+        column &&
+          "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      )}
     >
       <Avatar>
         <AvatarFallback />
       </Avatar>
-      <div className="flex flex-col justify-between">
+      <div className={cn("flex flex-col justify-between", column && "min-w-0")}>
         {/* min-h-7: the line keeps its height when the name arrives */}
         <div className="flex min-h-7 w-full items-center gap-4">
           {data ? (
-            <h6 className="font-heading text-lg">
+            <Author className="font-heading text-lg">
               {data.name} {data.surname}
-            </h6>
+            </Author>
           ) : null}
           {sending ? (
             <span className="flex items-center gap-1 text-sm text-muted-foreground">
@@ -621,7 +734,15 @@ const CustomerNote = memo(function CustomerNote({
             </p>
           )}
         </div>
-        <p className="text-md text-muted-foreground">{content}</p>
+        <p
+          className={cn(
+            "text-md text-muted-foreground",
+            // A long word without spaces wraps inside the note
+            column && "[overflow-wrap:anywhere]"
+          )}
+        >
+          {content}
+        </p>
       </div>
       {id !== undefined && deletable && (
         // Shown by CSS, not state: moving the pointer onto the button must
@@ -635,11 +756,13 @@ const CustomerNote = memo(function CustomerNote({
             data-note-id={id}
             aria-busy={deleting}
             aria-disabled={deleting}
-            className={
+            className={cn(
               deleting
                 ? "opacity-100"
-                : "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
-            }
+                : "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
+              // Inside the button: the scrolling list would cut it
+              column && "focus-visible:-outline-offset-2"
+            )}
             onClick={handleDelete}
           >
             {deleting ? (

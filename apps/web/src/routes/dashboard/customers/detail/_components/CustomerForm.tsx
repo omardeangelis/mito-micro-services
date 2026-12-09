@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/select"
 import { DatePickerFormItem } from "@/components/custom/date-picker"
 import { InputWithCopy } from "@/components/custom/input/InputWithCopy"
+import { it } from "date-fns/locale"
 import { toast } from "sonner"
 import { useAssignToYourself, useUpdateCustomer } from "@/api/customer"
 import { useRefreshAfterSave } from "@/components/custom/contact/useRefreshAfterSave"
@@ -43,6 +44,8 @@ import { sanitizeRedditoValue } from "@mito/client/format"
 import { Required } from "@/lib/form"
 import { schemaResolver } from "@/lib/form"
 import { column, redditoValue } from "../../_lib/customerForm"
+import { useCustomerAnnounce } from "./announce"
+import { useReportUnsavedAnagrafica } from "./useExitGuard"
 
 const sourceValues = CustomerSource.literals
 
@@ -148,7 +151,12 @@ export const CustomerForm = (props: Props) => {
     () => hasFormValuesChanged(currentFormValues, initialValuesRef.current),
     [currentFormValues]
   )
+  // The same comparison asks before leaving the page (AC32): a successful
+  // save makes the saved values the initial ones, and the form clean
+  useReportUnsavedAnagrafica(hasFormChanged)
 
+  const titleRef = React.useRef<HTMLHeadingElement>(null)
+  const saveButtonRef = React.useRef<HTMLButtonElement>(null)
   const updateCustomer = useUpdateCustomer()
   const pending = updateCustomer.isPending
 
@@ -156,6 +164,9 @@ export const CustomerForm = (props: Props) => {
   // value (`cleanObject`), a birthday left out is cleared. The operator
   // changes only through the handover (D13)
   const onSubmit = form.handleSubmit(async (data) => {
+    // What is sent: a field changed while the request is in flight stays to
+    // save, and the page still asks before leaving it (AC32)
+    const submitted = form.getValues()
     const { id, birthdayDate, reddito, ...rest } = data
     try {
       await updateCustomer.mutateAsync({
@@ -172,12 +183,16 @@ export const CustomerForm = (props: Props) => {
       return
     }
     toast.success("Cliente aggiornato con successo", { duration: 1000 })
-    // Questo assicura che dopo un salvataggio, i nuovi valori diventino i
-    // valori iniziali
-    const currentValues = form.getValues()
-    initialValuesRef.current = currentValues
+    // The button is disabled now: the focus stays in Anagrafica, on its title.
+    // A browser may already have dropped it from the disabled button (AC34)
+    if (document.activeElement === saveButtonRef.current || focusIsLost()) {
+      titleRef.current?.focus()
+    }
+    // I valori inviati diventano i valori iniziali; quelli cambiati intanto
+    // restano da salvare
+    initialValuesRef.current = submitted
     // Resetta anche il form per sincronizzare dirtyFields
-    form.reset(currentValues, { keepValues: true })
+    form.reset(submitted, { keepValues: true })
   })
 
   const { refresh, refreshing } = useRefreshAfterSave()
@@ -199,6 +214,9 @@ export const CustomerForm = (props: Props) => {
     operatorId !== undefined &&
     canSelfAssign({ operatorId, role }, props.customer, props.activeContact)
 
+  const announce = useCustomerAnnounce()
+  const operatorLabelRef = React.useRef(operatorLabel)
+  operatorLabelRef.current = operatorLabel
   const operatorTextRef = React.useRef<HTMLParagraphElement>(null)
   const handoverButtonRef = React.useRef<HTMLButtonElement>(null)
   const [handoverOpen, setHandoverOpen] = React.useState(false)
@@ -225,11 +243,12 @@ export const CustomerForm = (props: Props) => {
     if (focusOperatorAfterRefresh.current) {
       focusOperatorAfterRefresh.current = false
       if (focusIsLost()) operatorTextRef.current?.focus()
+      announce(`Operatore: ${operatorLabelRef.current}`)
     }
     if (!focusAfterRefresh.current) return
     focusAfterRefresh.current = false
     if (focusIsLost()) focusHandoverOrigin()
-  }, [refreshing, focusHandoverOrigin])
+  }, [refreshing, focusHandoverOrigin, announce])
 
   const assignToYourself = useAssignToYourself()
   // On success and on a rejection alike, even after an unmount: the toast of
@@ -247,7 +266,7 @@ export const CustomerForm = (props: Props) => {
   const assigning = assignToYourself.isPending || refreshing
 
   return (
-    <div className="rounded-card mt-8 border border-border bg-card p-4">
+    <div className="rounded-card border border-border bg-card p-4">
       <Form {...form}>
         <form
           className="flex flex-col gap-4"
@@ -255,8 +274,11 @@ export const CustomerForm = (props: Props) => {
           onSubmit={onSubmit}
         >
           <div className="flex items-center justify-between">
-            <h2 className="text-lg">Anagrafica</h2>
+            <h2 ref={titleRef} tabIndex={-1} className="text-lg">
+              Anagrafica
+            </h2>
             <Button
+              ref={saveButtonRef}
               disabled={!hasFormChanged || pending || !canEdit}
               variant={
                 hasFormChanged && !pending && canEdit ? "default" : "disabled"
@@ -267,14 +289,66 @@ export const CustomerForm = (props: Props) => {
               Salva
             </Button>
           </div>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="flex w-full flex-col gap-2 border-b border-border pb-3">
+            <span
+              id="customer-operator-label"
+              aria-hidden="true"
+              className="text-sm font-medium leading-none"
+            >
+              Operatore
+            </span>
+            {/* Read once as «Operatore, <nome>» (AC35): a paragraph cannot
+                take a name from `aria-labelledby`, so the label is in its text */}
+            <p
+              ref={operatorTextRef}
+              tabIndex={-1}
+              className="flex h-10 items-center text-sm"
+            >
+              <span className="sr-only">Operatore, </span>
+              {operatorLabel}
+            </p>
+            {showSelfAssign || showHandover ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {showSelfAssign ? (
+                  <Button
+                    size="sm"
+                    variant="link"
+                    type="button"
+                    aria-disabled={assigning}
+                    className="px-0 text-muted-foreground"
+                    onClick={() => {
+                      if (assigning) return
+                      assign()
+                    }}
+                  >
+                    Assegna a te
+                  </Button>
+                ) : null}
+                {showHandover ? (
+                  <Button
+                    ref={handoverButtonRef}
+                    size="sm"
+                    variant="outline"
+                    type="button"
+                    onClick={() => setHandoverOpen(true)}
+                  >
+                    {props.customer.operatorId === null
+                      ? "Assegna operatore"
+                      : "Passaggio di consegne"}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+          <div className="grid grid-cols-3 gap-4 xl:grid-cols-1">
             <FormField
               control={form.control}
               name="id"
               render={({ field }) => (
                 <FormItem hidden>
-                  <FormLabel>Nome</FormLabel>
-                  <Input {...field} value={field.value ?? ""} />
+                  <FormControl>
+                    <Input {...field} value={field.value ?? ""} />
+                  </FormControl>
                 </FormItem>
               )}
             />
@@ -285,7 +359,9 @@ export const CustomerForm = (props: Props) => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Nome</FormLabel>
-                    <Input {...field} value={field.value ?? ""} />
+                    <FormControl>
+                      <Input {...field} value={field.value ?? ""} />
+                    </FormControl>
                   </FormItem>
                 )}
               />
@@ -295,7 +371,9 @@ export const CustomerForm = (props: Props) => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Cognome</FormLabel>
-                    <Input {...field} value={field.value ?? ""} />
+                    <FormControl>
+                      <Input {...field} value={field.value ?? ""} />
+                    </FormControl>
                   </FormItem>
                 )}
               />
@@ -308,7 +386,13 @@ export const CustomerForm = (props: Props) => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Codice Fiscale</FormLabel>
-                    <InputWithCopy {...field} canCopy={true} />
+                    <FormControl>
+                      <InputWithCopy
+                        {...field}
+                        canCopy={true}
+                        copyLabel="Copia codice fiscale"
+                      />
+                    </FormControl>
                   </FormItem>
                 )}
               />
@@ -320,7 +404,9 @@ export const CustomerForm = (props: Props) => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Partita IVA</FormLabel>
-                    <Input {...field} />
+                    <FormControl>
+                      <Input {...field} />
+                    </FormControl>
                   </FormItem>
                 )}
               />
@@ -332,19 +418,23 @@ export const CustomerForm = (props: Props) => {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Email</FormLabel>
-                  <Input {...field} value={field.value ?? ""} />
+                  <FormControl>
+                    <Input {...field} value={field.value ?? ""} />
+                  </FormControl>
                 </FormItem>
               )}
             />
           </div>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-3 gap-4 xl:grid-cols-1">
             <FormField
               control={form.control}
               name="phoneNumber"
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Telefono</FormLabel>
-                  <Input {...field} value={field.value ?? ""} />
+                  <FormControl>
+                    <Input {...field} value={field.value ?? ""} />
+                  </FormControl>
                 </FormItem>
               )}
             />
@@ -354,7 +444,9 @@ export const CustomerForm = (props: Props) => {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Indirizzo</FormLabel>
-                  <Input {...field} value={field.value ?? ""} />
+                  <FormControl>
+                    <Input {...field} value={field.value ?? ""} />
+                  </FormControl>
                 </FormItem>
               )}
             />
@@ -365,7 +457,9 @@ export const CustomerForm = (props: Props) => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>CAP</FormLabel>
-                    <Input {...field} value={field.value ?? ""} />
+                    <FormControl>
+                      <Input {...field} value={field.value ?? ""} />
+                    </FormControl>
                   </FormItem>
                 )}
               />
@@ -375,13 +469,15 @@ export const CustomerForm = (props: Props) => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Comune</FormLabel>
-                    <Input {...field} value={field.value ?? ""} />
+                    <FormControl>
+                      <Input {...field} value={field.value ?? ""} />
+                    </FormControl>
                   </FormItem>
                 )}
               />
             </div>
           </div>
-          <div className="grid grid-cols-3 items-baseline gap-4">
+          <div className="grid grid-cols-3 items-start gap-4 xl:grid-cols-1">
             <div className="grid grid-cols-2 gap-2">
               <FormField
                 control={form.control}
@@ -389,7 +485,9 @@ export const CustomerForm = (props: Props) => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Provincia</FormLabel>
-                    <Input {...field} value={field.value ?? ""} />
+                    <FormControl>
+                      <Input {...field} value={field.value ?? ""} />
+                    </FormControl>
                   </FormItem>
                 )}
               />
@@ -399,7 +497,9 @@ export const CustomerForm = (props: Props) => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Sede</FormLabel>
-                    <Input {...field} value={field.value ?? ""} />
+                    <FormControl>
+                      <Input {...field} value={field.value ?? ""} />
+                    </FormControl>
                   </FormItem>
                 )}
               />
@@ -436,6 +536,10 @@ export const CustomerForm = (props: Props) => {
                   fieldValue={field.value}
                   onChange={field.onChange}
                   label="Data di nascita"
+                  locale={it}
+                  className="w-full min-w-0"
+                  // Its top edge in line with the fields of the row (AC35)
+                  labelClassName=""
                 />
               )}
             />
@@ -455,14 +559,16 @@ export const CustomerForm = (props: Props) => {
               )}
             />
           </div>
-          <div className="grid grid-cols-3 items-start gap-4">
+          <div className="grid grid-cols-3 items-start gap-4 xl:grid-cols-1">
             <FormField
               control={form.control}
               name="occupazione"
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Occupazione</FormLabel>
-                  <Input {...field} value={field.value ?? ""} />
+                  <FormControl>
+                    <Input {...field} value={field.value ?? ""} />
+                  </FormControl>
                 </FormItem>
               )}
             />
@@ -473,7 +579,9 @@ export const CustomerForm = (props: Props) => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Ambito</FormLabel>
-                    <Input {...field} value={field.value ?? ""} />
+                    <FormControl>
+                      <Input {...field} value={field.value ?? ""} />
+                    </FormControl>
                   </FormItem>
                 )}
               />
@@ -489,9 +597,13 @@ export const CustomerForm = (props: Props) => {
                       value={field.value?.toString()}
                     >
                       <FormControl>
-                        <SelectTrigger>
-                          <SelectValue>
-                            {field.value ?? "Seleziona"}
+                        {/* In its cell with the longest values (AC16) */}
+                        <SelectTrigger className="w-full min-w-0">
+                          {/* A long value ends with an ellipsis */}
+                          <SelectValue className="min-w-0">
+                            <span className="min-w-0 truncate">
+                              {field.value ?? "Seleziona"}
+                            </span>
                           </SelectValue>
                         </SelectTrigger>
                       </FormControl>
@@ -510,52 +622,6 @@ export const CustomerForm = (props: Props) => {
                   </FormItem>
                 )}
               />
-            </div>
-            <div className="flex w-full flex-col gap-2">
-              <span
-                id="customer-operator-label"
-                className="text-sm font-medium leading-none"
-              >
-                Operatore
-              </span>
-              <p
-                ref={operatorTextRef}
-                tabIndex={-1}
-                aria-labelledby="customer-operator-label"
-                className="flex h-10 items-center text-sm"
-              >
-                {operatorLabel}
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                {showSelfAssign ? (
-                  <Button
-                    size="sm"
-                    variant="link"
-                    type="button"
-                    aria-disabled={assigning}
-                    className="px-0 text-muted-foreground"
-                    onClick={() => {
-                      if (assigning) return
-                      assign()
-                    }}
-                  >
-                    Assegna a te
-                  </Button>
-                ) : null}
-                {showHandover ? (
-                  <Button
-                    ref={handoverButtonRef}
-                    size="sm"
-                    variant="outline"
-                    type="button"
-                    onClick={() => setHandoverOpen(true)}
-                  >
-                    {props.customer.operatorId === null
-                      ? "Assegna operatore"
-                      : "Passaggio di consegne"}
-                  </Button>
-                ) : null}
-              </div>
             </div>
           </div>
         </form>

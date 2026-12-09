@@ -214,7 +214,14 @@ export function CustomersTable<TData, TValue>({
                         key={row.id}
                         data-state={row.getIsSelected() && "selected"}
                         onClick={() => {
-                          router.push(`/dashboard/customers/${row.original.id}`)
+                          router.push(
+                            `/dashboard/customers/${row.original.id}`,
+                            {
+                              state: {
+                                list: `${window.location.pathname}${window.location.search}`,
+                              },
+                            }
+                          )
                         }}
                       >
                         {row.getVisibleCells().map((cell) => (
