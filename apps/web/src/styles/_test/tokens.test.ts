@@ -63,8 +63,8 @@ const appendixA: Record<string, string> = {
   "destructive-soft-foreground": "oklch(47% 0.17 26)",
   border: neutral("92.2%"),
   "border-strong": neutral("87.2%"),
-  input: neutral("86%"),
-  "input-hover": neutral("78%"),
+  input: neutral("64%"),
+  "input-hover": neutral("56%"),
   control: neutral("60%"),
   tooltip: neutral("22%"),
   "tooltip-foreground": neutral("100%"),
@@ -167,6 +167,10 @@ const pairs: [string, string, number][] = [
   ["ring", "background", 3],
   ["ring", "primary-soft", 3],
   ["control", "card", 3],
+  // The border of a field says where it is (WCAG 1.4.11): fields sit on
+  // cards and, in the list filters, on the page
+  ["input", "card", 3],
+  ["input", "background", 3],
   ["primary", "background", 3],
   ...toneNames.map(
     (t) => [`tag-${t}-dot`, "card", 3] as [string, string, number]

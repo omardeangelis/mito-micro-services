@@ -60,8 +60,8 @@
   /* Borders and controls */
   --border: oklch(92.2% 0 0);
   --border-strong: oklch(87.2% 0 0);
-  --input: oklch(86% 0 0);
-  --input-hover: oklch(78% 0 0);
+  --input: oklch(64% 0 0);
+  --input-hover: oklch(56% 0 0);
   --control: oklch(60% 0 0);
 
   /* Tooltip, sidebar, charts and overlay */

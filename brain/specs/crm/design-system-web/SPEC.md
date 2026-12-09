@@ -12,7 +12,7 @@ links:
   - "[[specs/crm/home-operatore/SPEC]]"
   - "[[specs/crm/toast-sonner/SPEC]]"
 created: 2026-10-29
-updated: 2026-11-04
+updated: 2026-12-09
 ---
 
 # Spec: Design system di `apps/web` con la palette Indaco notte
@@ -281,6 +281,7 @@ I valori sono nelle appendici A, B e C. La spec cambia l'aspetto delle pagine, n
 | Calendario in italiano e settimana dal lunedì di default; i chiamanti possono cambiarli | Etichette dei controlli e dei giorni in italiano e settimana che inizia di lunedì ([[specs/crm/assegnazione-wave/SPEC]], AC33) |
 | Nel toggle group la voce scelta ha un bordo di 2 px `primary`; i tab restano come sono (OQ4) | Omar, 2026-11-04: è il token dei controlli accesi e misura 8,9:1 contro il binario, sopra il 3:1 di AC48 di [[specs/crm/home-admin/SPEC\|home-admin]] |
 | I toast restano in basso a destra in tutta l'app (OQ5) | Omar, 2026-11-04: «dove è sempre stato». Mentre è a schermo un toast può coprire i comandi sotto di lui: è un limite accettato |
+| Bordo dei campi `input` a `oklch(64% 0 0)` (`#8c8c8c`) e `input-hover` a `oklch(56% 0 0)`, per tutta l'app (Leonardo, 2026-12-09, domanda 10 di [[specs/crm/scheda-cliente-tre-colonne/SPEC\|scheda-cliente-tre-colonne]]); supera la parte di OQ2 che lasciava `input` a 1,53:1 | Un bordo che dice dove sta un campo vuole 3:1 sul suo fondo (WCAG 1.4.11): 3,36:1 su `card` e 3,01:1 su `background`, dove stanno i filtri delle liste. Il test dei token lo controlla. Da confermare con Omar, che aveva deciso OQ2 |
 
 ---
 
@@ -314,7 +315,7 @@ I colori sono in oklch; l'esadecimale serve solo a riconoscerli. I valori sono q
 | `destructive-soft` / `-border` / `-foreground` | `oklch(96.7% 0.016 20)` / `oklch(89% 0.058 22)` / `oklch(47% 0.17 26)` | `#fff0f0` / `#ffccca` / `#a51e21` | Errore |
 | `border` | `oklch(92.2% 0 0)` | `#e5e5e5` | Separatori, bordi di card, tabelle e foglio |
 | `border-strong` | `oklch(87.2% 0 0)` | `#d5d5d5` | Bordo dei bottoni secondari, barre spente |
-| `input` / `input-hover` | `oklch(86% 0 0)` / `oklch(78% 0 0)` | `#d1d1d1` / `#b7b7b7` | Bordo dei campi |
+| `input` / `input-hover` | `oklch(64% 0 0)` / `oklch(56% 0 0)` | `#8c8c8c` / `#747474` | Bordo dei campi (3,36:1 su `card`, 3,01:1 su `background`; Decision Log) |
 | `control` | `oklch(60% 0 0)` | `#808080` | Bordo di checkbox e radio spenti, binario dello switch spento |
 | `tooltip` / `-foreground` | `oklch(22% 0 0)` / `oklch(100% 0 0)` | `#1b1b1b` / `#ffffff` | Tooltip |
 | `sidebar` | `oklch(96.2% 0 0)` | `#f2f2f2` | Barra laterale |
