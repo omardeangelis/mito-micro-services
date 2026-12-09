@@ -24,6 +24,22 @@ export const parseImportCsv = <T>(file: string): Papa.ParseResult<T> =>
   })
 
 /**
+ * The text of a CSV in UTF-8 with letters past ASCII, or null. SheetJS reads
+ * text as UTF-8 only after a BOM: without it "n° Pratica" became "nÂ°
+ * Pratica". An Excel file (zip or OLE, with NUL bytes), a text that is not
+ * UTF-8 (Latin-1) and plain ASCII stay as SheetJS reads them.
+ */
+function utf8Text(buffer: ArrayBuffer): string | null {
+  const view = new Uint8Array(buffer)
+  if (view.every((byte) => byte < 0x80) || view.includes(0)) return null
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(view)
+  } catch {
+    return null
+  }
+}
+
+/**
  * The rows of the first sheet of an import file, as today's import reads them:
  * the sheet becomes CSV (dates as Excel shows them) and papaparse types the
  * values. `headers` is the first row as it is in the sheet, `fields` the names
@@ -32,7 +48,11 @@ export const parseImportCsv = <T>(file: string): Papa.ParseResult<T> =>
  * gives rows of the sheet as Excel shows them, for the error report (D16).
  */
 export function parseWorkbook(buffer: ArrayBuffer) {
-  const workbook = XLSX.read(buffer, { type: "array" })
+  const text = utf8Text(buffer)
+  const workbook =
+    text === null
+      ? XLSX.read(buffer, { type: "array" })
+      : XLSX.read(text, { type: "string" })
   const sheet = workbook.Sheets[workbook.SheetNames[0]!]
   if (!sheet?.["!ref"]) {
     return {
