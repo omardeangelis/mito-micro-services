@@ -1,0 +1,225 @@
+/* The error page «Ops» (prototype: _parcheggio/pagina-errore-prototipo).
+   Colours only from the --error-page-* tokens of styles/globals.css. */
+
+.error-page {
+  --error-page-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --error-page-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  /* A soft spring (one overshoot of ~6 %), as a linear() approximation */
+  --error-page-spring: linear(
+    0, 0.06, 0.22 8%, 0.62 18%, 0.92 28%, 1.04 36%, 1.06 42%, 1.03 52%,
+    1 62%, 0.995 75%, 1
+  );
+
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--error-page-bg);
+  color: var(--error-page-foreground);
+  font-family: var(--font-sans);
+}
+
+.error-page-grid {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(
+    var(--error-page-dot) 1px,
+    transparent 1.3px
+  );
+  background-size: 24px 24px;
+  -webkit-mask-image: radial-gradient(ellipse 55% 50% at 50% 46%, black, transparent);
+  mask-image: radial-gradient(ellipse 55% 50% at 50% 46%, black, transparent);
+}
+
+.error-page-glow {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  z-index: -1;
+  width: 70vmin;
+  height: 70vmin;
+  margin: -35vmin 0 0 -35vmin;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--error-page-glow),
+    transparent 65%
+  );
+}
+
+.error-page-mono {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-feature-settings: "zero";
+}
+
+.error-page-line {
+  font-size: 15px;
+  color: var(--error-page-line);
+}
+
+/* ───────────── The word «Ops» ───────────── */
+
+.error-page-word {
+  display: flex;
+  font-size: clamp(104px, 21vw, 248px);
+  line-height: 0.9;
+  font-weight: 750;
+  letter-spacing: -0.065em;
+}
+
+.error-page-letter {
+  display: inline-block;
+  animation: error-page-letter-in 760ms var(--error-page-spring) both;
+  animation-delay: calc(100ms + var(--i, 0) * 55ms);
+}
+
+@keyframes error-page-letter-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.32em) rotate(var(--r, 0deg));
+  }
+}
+
+/* Retrying: the letters wave, one after the other */
+.error-page-word[data-phase="retrying"] .error-page-letter {
+  animation: error-page-wave 900ms var(--error-page-ease-in-out) infinite;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+
+@keyframes error-page-wave {
+  0%, 100% { transform: none; }
+  50% { transform: translateY(-0.07em); }
+}
+
+.error-page-dot {
+  color: var(--error-page-accent);
+  transition: color 300ms ease-out;
+}
+.error-page-word[data-phase="recovered"] .error-page-dot {
+  color: var(--error-page-ok);
+}
+
+/* ───────────── Entrances and swaps ───────────── */
+
+/* One-time entrance of a page element; --i is its order */
+.error-page-rise {
+  animation: error-page-rise 520ms var(--error-page-ease-out) both;
+  animation-delay: calc(80ms + var(--i, 0) * 60ms);
+}
+
+@keyframes error-page-rise {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+@keyframes error-page-fade {
+  from { opacity: 0; }
+}
+
+/* The swap of a state (retrying → recovered) inside the same element */
+.error-page-swap {
+  animation: error-page-swap 240ms var(--error-page-ease-out) both;
+}
+
+@keyframes error-page-swap {
+  from { opacity: 0; transform: translateY(4px); }
+}
+
+/* ───────────── Spinner ───────────── */
+
+@keyframes error-page-spin {
+  to { transform: rotate(360deg); }
+}
+
+.error-page-spin {
+  animation: error-page-spin 800ms linear infinite;
+}
+
+/* ───────────── Buttons and the code ───────────── */
+
+.error-page-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 550;
+  transition:
+    transform 160ms var(--error-page-ease-out),
+    background-color 150ms ease-out,
+    color 150ms ease-out;
+}
+.error-page-btn:active { transform: scale(0.97); }
+.error-page-btn:focus-visible {
+  outline: 2px solid var(--error-page-focus);
+  outline-offset: 3px;
+}
+.error-page-btn:disabled { cursor: default; }
+
+.error-page-btn[data-kind="primary"] {
+  background: var(--error-page-primary);
+  color: var(--error-page-primary-foreground);
+}
+.error-page-btn[data-kind="primary"]:hover {
+  background: var(--error-page-primary-hover);
+}
+
+.error-page-btn[data-kind="ghost"] {
+  color: var(--error-page-ghost);
+}
+.error-page-btn[data-kind="ghost"]:hover {
+  background: var(--error-page-hover);
+  color: var(--error-page-foreground);
+}
+
+.error-page-btn[data-kind="outline"] {
+  /* The 1px border takes the place of the inset ring: same 40px height and width */
+  border: 1px solid var(--error-page-outline);
+  padding: 0 17px;
+  font-size: 13px;
+  color: var(--error-page-outline-foreground);
+}
+.error-page-btn[data-kind="outline"]:hover {
+  background: var(--error-page-hover);
+  color: var(--error-page-foreground);
+}
+
+.error-page-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 4px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--error-page-code);
+  transition: color 150ms ease-out;
+}
+.error-page-code:hover {
+  color: var(--error-page-code-hover);
+}
+.error-page-code:focus-visible {
+  outline: 2px solid var(--error-page-focus);
+  outline-offset: 3px;
+}
+
+/* ───────────── Reduced motion: the meaning stays, nothing travels ───────────── */
+@media (prefers-reduced-motion: reduce) {
+  .error-page-rise,
+  .error-page-swap,
+  .error-page-letter {
+    animation: error-page-fade 200ms ease-out both;
+    animation-delay: 0ms;
+  }
+  .error-page-word[data-phase="retrying"] .error-page-letter {
+    animation: none;
+  }
+  /* The icon stays still: a slower spin would still be a spin */
+  .error-page-spin {
+    animation: none;
+  }
+  .error-page-btn:active {
+    transform: none;
+  }
+}

@@ -121,6 +121,26 @@
   --tag-neutral-border: oklch(88.5% 0 0);
   --tag-neutral-text: oklch(40% 0 0);
   --tag-neutral-dot: oklch(64% 0 0);
+
+  /* The error page (routes/error, error-page.css): one dark look, not a
+     theme, so it has no .dark variant and no @theme entry (not utilities) */
+  --error-page-bg: oklch(15% 0.02 272);
+  --error-page-foreground: oklch(97% 0 0);
+  --error-page-dot: oklch(100% 0 0 / 0.14);
+  --error-page-glow: oklch(55% 0.2 272 / 0.35);
+  --error-page-line: oklch(75% 0 0);
+  --error-page-code: oklch(60% 0 0);
+  --error-page-code-hover: oklch(90% 0 0);
+  --error-page-primary: oklch(98% 0 0);
+  --error-page-primary-hover: oklch(90% 0.01 272);
+  --error-page-primary-foreground: oklch(15% 0.02 272);
+  --error-page-ghost: oklch(78% 0 0);
+  --error-page-hover: oklch(100% 0 0 / 0.08);
+  --error-page-outline: oklch(100% 0 0 / 0.22);
+  --error-page-outline-foreground: oklch(85% 0 0);
+  --error-page-focus: oklch(78% 0.12 272);
+  --error-page-accent: oklch(72% 0.17 272);
+  --error-page-ok: oklch(78% 0.17 152);
 }
 
 @theme inline {

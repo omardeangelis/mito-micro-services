@@ -4,7 +4,7 @@ links:
   - "[[specs/crm/sezione-contatti/PLAN]]"
   - "[[tech-debt/crm/sezione-contatti]]"
 created: 2026-10-15
-updated: 2026-10-31
+updated: 2026-12-09
 ---
 
 # Decisioni sul movimento
@@ -71,3 +71,12 @@ Una review sul movimento non lo segnala come difetto.
 - Di nostro non si anima niente: sui toast non ci sono `transition-*`, `duration-*`, `ease-*`, `animate-*` né classi di `tw-animate-css`. Il contorno `ring` del focus non ha transizione. Sul toast col focus resta però l'anello grigio di Sonner (`box-shadow` `0 0 0 2px`), che compare con la sua transizione di 200 ms sotto il nostro contorno (IMPLEMENTATION-NOTES di toast-sonner → Deviations).
 
 Una review sul movimento non segnala come difetti i 400 ms, la curva `ease`, l'uscita troncata né l'apertura della pila con F8.
+
+## Pagina di errore: entrata oltre il budget
+
+**Decisa il 2026-12-09** (piano di [[specs/crm/pagina-errore/PLAN]], `design-engineer`). Eccezione voluta.
+
+- Dove: la pagina di errore di `apps/web` (`src/routes/error/`, CSS in `error-page.css`).
+- Perché: lettere 760 ms (glifi da 104–248 px, spostamento di 0,32em, una volta per errore); riga, pulsanti e codice 520 ms su `cubic-bezier(0.16,1,0.3,1)`, il cui movimento finisce entro ~250 ms, a scalare dopo la parola (`80ms + i·60ms`: 380, 440 e 560 ms); il codice finisce a 1080 ms. Pagina vista una volta per errore. Spinner a 800 ms invece dei 1 s di `animate-spin`; con il movimento ridotto è fermo.
+
+Una review sul movimento non le segnala.

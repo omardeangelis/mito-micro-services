@@ -11,7 +11,7 @@ import { makeQueryClient } from "@/api/queryClient"
 import { Toaster } from "@/components/ui/sonner"
 import { createRouter, initSentry } from "@/lib/sentry"
 import { routes } from "./router"
-import { ErrorFallback } from "./routes/RouteError"
+import { AppErrorBoundary } from "./routes/error/AppErrorBoundary"
 
 initSentry()
 
@@ -19,20 +19,18 @@ const root = document.getElementById("root")
 if (root === null) throw new Error("index.html has no #root")
 
 // The errors of a route go to its errorElement (RouteError), what escapes
-// the routes (the router itself, the Toaster) to the ErrorBoundary: both
-// report it. These handlers report what React sees with no boundary
+// the routes (the router itself, the Toaster) to AppErrorBoundary: both
+// report it and show Ops. These handlers report what React sees with no boundary
 createRoot(root, {
   onUncaughtError: Sentry.reactErrorHandler(),
   onRecoverableError: Sentry.reactErrorHandler(),
 }).render(
   <StrictMode>
-    <Sentry.ErrorBoundary
-      fallback={(props) => <ErrorFallback onRetry={() => props.resetError()} />}
-    >
+    <AppErrorBoundary>
       <ApiProvider queryClient={makeQueryClient()}>
         <RouterProvider router={createRouter(routes)} />
       </ApiProvider>
       <Toaster />
-    </Sentry.ErrorBoundary>
+    </AppErrorBoundary>
   </StrictMode>
 )

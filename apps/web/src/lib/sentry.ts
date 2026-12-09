@@ -8,6 +8,7 @@ import {
   useNavigationType,
 } from "react-router"
 import { env, type Env } from "@/env"
+import { registerErrorCode } from "@/routes/error/errorCode"
 
 /**
  * The DSN of the production deployment, the only one that reports, decided as
@@ -46,6 +47,8 @@ export function initSentry() {
       Sentry.replayIntegration({ maskAllText: true, blockAllMedia: true }),
     ],
   })
+  // The tag error_code of every event, the code the error page shows
+  registerErrorCode()
 }
 
 /** `createBrowserRouter` with the navigations traced by Sentry */
