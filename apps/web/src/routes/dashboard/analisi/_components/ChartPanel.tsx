@@ -54,9 +54,10 @@ function NowBadge() {
 
 /**
  * The number and its variation on the comparison (AC2, AC12): two lines, as
- * tall as the skeleton (AC19). Why a variation is «—» is with the notes
+ * tall as the skeleton (AC19). Why a variation is «—» is with the notes, far
+ * below: `noteId` is that note, which describes the «—»
  */
-function KpiLine({ drawn }: { drawn: Drawn }) {
+function KpiLine({ drawn, noteId }: { drawn: Drawn; noteId: string }) {
   const { kpi } = drawn.result
   const delta = kpi.delta
   return (
@@ -66,7 +67,12 @@ function KpiLine({ drawn }: { drawn: Drawn }) {
           {formatKpi(kpi)}
         </span>
         {delta === null ? null : (
-          <span className="text-sm tabular-nums">{formatDelta(delta)}</span>
+          <span
+            className="text-sm tabular-nums"
+            aria-describedby={delta.kind === "none" ? noteId : undefined}
+          >
+            {formatDelta(delta)}
+          </span>
         )}
       </p>
       <p className="mt-0.5 text-xs text-muted-foreground">{kpi.caption}</p>
@@ -129,6 +135,7 @@ export function ChartPanel({
   onCompare?: (compare: Compare) => void
 }) {
   const titleId = `${panelId}-title`
+  const deltaNoteId = `${panelId}-delta-note`
   const titleRef = useRef<HTMLHeadingElement>(null)
   const online = useOnline()
   const { state } = view
@@ -163,8 +170,16 @@ export function ChartPanel({
         const noteList =
           notes.length > 0 ? (
             <ul className="mt-3 shrink-0 space-y-1">
-              {notes.map((note) => (
-                <li key={note} className="text-xs text-muted-foreground">
+              {notes.map((note, index) => (
+                <li
+                  key={note}
+                  id={
+                    index === 0 && delta?.kind === "none"
+                      ? deltaNoteId
+                      : undefined
+                  }
+                  className="text-xs text-muted-foreground"
+                >
                   {note}
                 </li>
               ))}
@@ -173,7 +188,7 @@ export function ChartPanel({
         return (
           <>
             <div className="mt-6">
-              <KpiLine drawn={state} />
+              <KpiLine drawn={state} noteId={deltaNoteId} />
             </div>
             {state.result.status.kind === "ready" ? (
               <CallTotals drawn={state} />
