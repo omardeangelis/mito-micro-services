@@ -372,6 +372,25 @@ describe("the note of a missing variation (AC12, AC19)", () => {
     expect(area.contains(note)).toBe(true)
     expect(note.closest("ul")).not.toBeNull()
   })
+
+  it("describes the «—» of the variation, more than 300 px away from it", async () => {
+    const backend = fakeAnalisi({ comparisonTotal: 0 })
+    renderAnalisi("/dashboard/analisi?chart=branches", backend, {
+      role: "ADMIN",
+    })
+    const panel = await screen.findByRole("tabpanel", {
+      name: "Finanziato per sede",
+    })
+    const note = await within(panel).findByText(
+      "Il confronto è a zero: la variazione non si calcola"
+    )
+
+    expect(note.id).not.toBe("")
+    expect(within(panel).getByText("—")).toHaveAttribute(
+      "aria-describedby",
+      note.id
+    )
+  })
 })
 
 describe("a ranking with more than 8 operators (AC3, AC19)", () => {
