@@ -40,7 +40,7 @@ Rilievi della review a 4 pass (DO NOT SHIP su `bb956d6`) rimandati: i BLOCKER e 
 
 Con la riscrittura (PR E #85, D11, AC35) il cliente aggiornato per errore riceve solo i valori non vuoti della riga, non più i campi del primo: la voce del 2026-10-24 si chiude quando la catena va in produzione. Resta il difetto dell'OR (OQ1).
 
-- **[MINOR]** Un CSV in UTF-8 senza BOM arriva con le intestazioni rotte (comportamento già presente con il vecchio import) — `src/lib/import/parseWorkbook.ts:31`
+- **[CLOSED 2026-12-09]** (`parseWorkbook`, ora in `packages/client/src/import/`, decodifica come UTF-8 un file di testo valido in UTF-8 con lettere oltre l'ASCII; Excel, Latin-1 e ASCII restano come prima; test in `csvEncoding.test.ts`; branch `claude/csv-utf8-senza-bom`) Un CSV in UTF-8 senza BOM arriva con le intestazioni rotte (comportamento già presente con il vecchio import) — `src/lib/import/parseWorkbook.ts:31`
   - Why it persists: rimandato, già così in produzione
   - Fix-or-evidence needed: leggere il CSV come UTF-8 (`codepage` di SheetJS o decodifica prima di `XLSX.read`), con un test su un CSV senza BOM con accenti nelle intestazioni
 - **[MINOR]** Un file lasciato fuori dall'area di caricamento durante la lettura o l'anteprima fa navigare la scheda — `src/app/dashboard/import/_components/NewImport.tsx:44-86`
