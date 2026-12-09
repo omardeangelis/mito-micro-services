@@ -21,7 +21,7 @@ updated: 2026-10-30
 - **Somma per sede e totale su `float8`:** con i centesimi possono differire di circa 1e-9 prima dell'arrotondamento. I test usano euro interi (v6).
 - **Seed locale, registro più vecchio degli operatori.** Con 31 mesi di storia, circa il 16% delle righe del registro precede il `createdAt` dell'operatore che l'ha scritta (prima 5 su 14.476): gli operatori nascono ancora da 120 a 900 giorni prima di D. Nessun codice legge `operators.createdAt`, quindi è solo realismo. Rimedio: scegliere l'autore di una riga fra gli operatori già creati a quella data (v2, giro 2).
 - **Sottoquery dei clienti dell'operatore:** `series.ts` e `financed.ts` la scrivono ognuno per conto suo, perché le regole dell'admin sono diverse (D9). Rimedio: un helper comune quando la home passa alla stessa regola (simplify).
-- **`isCallIn` sta in `services/export/callStats.ts`:** l'analisi importa un modulo dell'export. Rimedio: un modulo neutro del registro (simplify).
+- **`isCallIn` sta in `services/export/callStats.ts`:** _Chiusa il 2026-12-09 (branch `claude/registro-chiamate-modulo`): `CallsRegistryMissing`, `callsRegistryAt`, `callResult` e `isCallIn` sono in `services/calls/registry.ts`; `export/callStats.ts` tiene solo `callStats`._ l'analisi importa un modulo dell'export. Rimedio: un modulo neutro del registro (simplify).
 
 ### Pagina
 

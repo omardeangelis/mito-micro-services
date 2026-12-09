@@ -27,7 +27,7 @@ import {
   createUser,
 } from "@/test/factories"
 import { getContacts } from "../../services/contact/getContacts"
-import { CallsRegistryMissing } from "../../services/export/callStats"
+import { CallsRegistryMissing } from "../../services/calls/registry"
 import { apiHandlersLayer } from "../api"
 import { SessionReader } from "../session"
 

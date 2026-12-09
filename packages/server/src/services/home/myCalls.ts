@@ -12,7 +12,7 @@ import {
   callsRegistryAt,
   type CallsRegistryMissing,
   isCallIn,
-} from "../export/callStats"
+} from "../calls/registry"
 
 /** A call of the actor, as `MyCall` of @mito/contract. */
 export type MyCall = {

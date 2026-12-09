@@ -11,7 +11,7 @@ import {
 } from "@mito/domain/import/payload"
 import { type Db, type DbError } from "../effect/db"
 import { type ErrorReporter } from "../effect/errorReporter"
-import { type CallsRegistryMissing } from "../services/export/callStats"
+import { type CallsRegistryMissing } from "../services/calls/registry"
 import { type ImportError } from "../services/import/errors"
 import { activeImport, listImports } from "../services/import/history"
 import { importLayer } from "../services/import/live"

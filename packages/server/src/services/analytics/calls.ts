@@ -13,12 +13,8 @@ import { romeDay, romeTime } from "@mito/domain/contact/time"
 import type { Actor } from "@mito/domain/contact/permissions"
 import { periodBounds } from "@mito/domain/export/period"
 import { query } from "../../effect/db"
-import {
-  callResult,
-  callsRegistryAt,
-  callStats,
-  isCallIn,
-} from "../export/callStats"
+import { callStats } from "../export/callStats"
+import { callResult, callsRegistryAt, isCallIn } from "../calls/registry"
 import { romeDayOf, romeHourOf } from "../../shared/sql"
 import { withComparison, type AnalysisRange } from "./range"
 

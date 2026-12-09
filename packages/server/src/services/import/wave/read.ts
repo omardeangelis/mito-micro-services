@@ -11,7 +11,7 @@ import { type Db, type DbError, query } from "../../../effect/db"
 import {
   type CallsRegistryMissing,
   callsRegistryAt,
-} from "../../export/callStats"
+} from "../../calls/registry"
 import { WaveNotFound } from "./errors"
 import { type WaveParts, waveParts } from "./parts"
 import { type WaveTeamMember, waveTeam } from "./team"

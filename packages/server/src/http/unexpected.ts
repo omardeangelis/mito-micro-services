@@ -1,7 +1,7 @@
 import { Cause, Effect } from "effect"
 import { type DbError } from "../effect/db"
 import { ErrorReporter } from "../effect/errorReporter"
-import { type CallsRegistryMissing } from "../services/export/callStats"
+import { type CallsRegistryMissing } from "../services/calls/registry"
 
 /**
  * What the contract doesn't declare is a 500: a database failure becomes a
