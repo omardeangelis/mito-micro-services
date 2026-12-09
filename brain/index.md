@@ -84,6 +84,7 @@ Migrated from `docs/` on 2026-09-24. Source material for future `create-spec` ru
 | crm | [[specs/crm/andamenti-chiamate/SPEC]] | Implemented (review SHIP al giro 2); piano [[specs/crm/andamenti-chiamate/PLAN]] Complete |
 | crm | [[specs/crm/assegnazione-wave/SPEC]] | Implemented (mappa: [[specs/crm/assegnazione-wave/FLOW]], piano: [[specs/crm/assegnazione-wave/PLAN]]) |
 | crm | [[specs/crm/esiti-richiami-stati/SPEC]] | Implemented sul branch `claude/esiti-richiami-stati`, PR verso `dev` da aprire (piano: [[specs/crm/esiti-richiami-stati/PLAN]], review: [[specs/crm/esiti-richiami-stati/REPORT]]) |
+| crm | [[specs/crm/pagina-errore/SPEC]] | Implemented (mappa: [[specs/crm/pagina-errore/FLOW]], stati: [[specs/crm/pagina-errore/STATES]], piano: [[specs/crm/pagina-errore/PLAN]]) |
 
 - [[specs/crm/crm-specs|crm-specs]] — CRM spec page map
 
@@ -104,6 +105,7 @@ Migrated from `docs/` on 2026-09-24. Source material for future `create-spec` ru
 
 > `adversarial-review` writes SHIP/DO-NOT-SHIP reports here. Standalone reviews land under `review/<slug>/`; spec-implementation reviews live inside the spec folder (`specs/<domain>/<spec>/REPORT.md`).
 
+- [[specs/crm/pagina-errore/REPORT|crm/pagina-errore]] — spec · ship dopo le correzioni (7 verificatori, 0 BLOCKER; i 5 MAJOR, codice orfano alla seconda cattura, reload cancellato in S3, storage bloccato, preload di Vite, D10, corretti e ricontrollati; checklist umana) · critical · 2026-12-09
 - [[specs/crm/andamenti-chiamate/REPORT|crm/andamenti-chiamate]] — spec · ship al giro 2 (9 verificatori, 0 BLOCKER; i 5 MAJOR del giro 1, «—» del 29 febbraio, righe e gruppo dei periodi che traboccano, due movimenti, corretti; checklist umana) · critical · 2026-11-10
 - [[specs/crm/home-admin/REPORT|crm/home-admin]] — spec · ship dopo le correzioni (12 verificatori, 0 BLOCKER; al primo giro 4 MAJOR, al secondo 1, corretto senza terzo giro; checklist umana prima dell'unione) · critical · 2026-11-05
 - [[specs/crm/home-operatore/REPORT|crm/home-operatore]] — spec · ship dopo le correzioni (6 verificatori, 0 BLOCKER; al primo giro 6 MAJOR, al secondo 1 MAJOR, corretto senza terzo giro; checklist umana prima dell'unione e del rilascio) · critical · 2026-11-05

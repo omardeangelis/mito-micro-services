@@ -559,3 +559,28 @@ Append-only ingest/spec log. Newest first. Cap at 50 entries; drop the oldest wh
 
 ## [2026-11-05] review | Home dell'operatore
 - Review: [[specs/crm/home-operatore/REPORT]] ([[specs/crm/home-operatore/RUBRIC]]): critical, 5 passaggi, DO NOT SHIP con sei MAJOR. Secondo giro su un MAJOR. Corretti tutti, l'ultimo senza terzo giro. Restano i controlli VoiceOver di Omar
+
+## [2026-12-09] spec | Pagina di errore «Ops»
+- Created spec: [[specs/crm/pagina-errore/SPEC]]
+- Flow: [[specs/crm/pagina-errore/FLOW]]
+- States: [[specs/crm/pagina-errore/STATES]]
+- Domain: crm
+- Status: Draft
+- Gate: `adversarial-verifier` DO NOT SHIP senza blocker (6 major, 11 minor, 1 nit): corretti tutti nella spec, nella mappa e nella matrice
+
+## [2026-12-09] plan | Pagina di errore «Ops»
+- Created plan: [[specs/crm/pagina-errore/PLAN]] (11 task, 8 ondate)
+- Spec aggiornata: AC4 (azzeramento del conteggio di S4, scelta dell'utente) e Decision Log (entrata della riga)
+- Gate: `adversarial-verifier` DO NOT SHIP senza blocker (3 major, 9 minor, 5 nit): corretti tutti nel piano
+
+## [2026-12-09] implement | Pagina di errore «Ops»
+- Spec: [[specs/crm/pagina-errore/SPEC]] (implemented)
+- Plan: [[specs/crm/pagina-errore/PLAN]] (T1–T10 fatti, T11 manuale a Leonardo)
+- Notes: [[specs/crm/pagina-errore/IMPLEMENTATION-NOTES]]
+
+## [2026-12-09] review | Pagina di errore «Ops»
+- Report: [[specs/crm/pagina-errore/REPORT]]
+- Scope: spec
+- Verdict: SHIP (dopo le correzioni)
+- Impact: critical
+- Verifiers: 7 + 1 ricontrollo (0 blockers, 5 major corretti)

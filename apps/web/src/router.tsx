@@ -3,6 +3,7 @@ import { AppLoading } from "./routes/AppLoading"
 import { ContactsError } from "./routes/dashboard/contatti/ContactsError"
 import { DashboardShell } from "./routes/dashboard/DashboardShell"
 import { RequireSession } from "./routes/dashboard/RequireSession"
+import { StreakReset } from "./routes/error/StreakReset"
 import { NotFound } from "./routes/NotFound"
 import { RouteError } from "./routes/RouteError"
 import { StartPage } from "./routes/StartPage"
@@ -17,6 +18,13 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
           Component: (await import("./routes/dev/UiShowcase")).UiShowcase,
         }),
       },
+      {
+        path: "/_dev/pagina-errore",
+        lazy: async () => ({
+          Component: (await import("./routes/dev/pagina-errore/ErrorStates"))
+            .ErrorStates,
+        }),
+      },
     ]
   : []
 
@@ -25,7 +33,9 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
 // of a page loads when the page opens
 export const routes: RouteObject[] = [
   {
-    // A route that fails shows the error and reports it (RouteError)
+    // A route that fails shows the error and reports it (RouteError); a page
+    // that works resets the count of failures (StreakReset)
+    element: <StreakReset />,
     errorElement: <RouteError />,
     hydrateFallbackElement: <AppLoading />,
     children: [
