@@ -153,12 +153,11 @@ export const CustomerForm = (props: Props) => {
   )
   // The same comparison asks before leaving the page (AC32): a successful
   // save makes the saved values the initial ones, and the form clean
-  useReportUnsavedAnagrafica(hasFormChanged)
-
   const titleRef = React.useRef<HTMLHeadingElement>(null)
   const saveButtonRef = React.useRef<HTMLButtonElement>(null)
   const updateCustomer = useUpdateCustomer()
   const pending = updateCustomer.isPending
+  useReportUnsavedAnagrafica(hasFormChanged, pending)
 
   // As the server action of the Next.js app: the empty fields keep their
   // value (`cleanObject`), a birthday left out is cleared. The operator
@@ -599,9 +598,13 @@ export const CustomerForm = (props: Props) => {
                       <FormControl>
                         {/* In its cell with the longest values (AC16) */}
                         <SelectTrigger className="w-full min-w-0">
-                          {/* A long value ends with an ellipsis */}
+                          {/* A long value ends with an ellipsis, and its
+                              title holds it whole */}
                           <SelectValue className="min-w-0">
-                            <span className="min-w-0 truncate">
+                            <span
+                              className="min-w-0 truncate"
+                              title={field.value ?? undefined}
+                            >
                               {field.value ?? "Seleziona"}
                             </span>
                           </SelectValue>

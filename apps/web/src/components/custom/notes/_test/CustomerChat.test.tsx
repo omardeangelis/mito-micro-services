@@ -2044,14 +2044,18 @@ describe("CustomerChat, bozza della nota non inviata (AC76, D18)", () => {
 
 describe("le note in colonna, nella scheda cliente (scheda-cliente-tre-colonne, AC10, AC27, AC28)", () => {
   it('con layout="column" la sezione ha un h2 «Note», nessun pulsante per comprimerla, e una zona «Elenco note» raggiungibile con il Tab', async () => {
+    backend.state.holdNotes = false
+    backend.state.chats = { 3: [note(1, "Prima nota")] }
     renderNotes(
       <CustomerChatSection key="c-42" customerId="c-42" layout="column" />
     )
 
-    // The title is there while the notes load (AC8): the list says they came
-    expect(
-      await screen.findByRole("region", { name: "Elenco note" })
-    ).toHaveAttribute("tabindex", "0")
+    // With notes to read the list takes the Tab (without, see below)
+    await screen.findByText("Prima nota")
+    expect(screen.getByRole("region", { name: "Elenco note" })).toHaveAttribute(
+      "tabindex",
+      "0"
+    )
     expect(
       screen.getByRole("heading", { level: 2, name: /^Note/ })
     ).toBeInTheDocument()
@@ -2132,6 +2136,22 @@ describe("le note in colonna, nella scheda cliente (scheda-cliente-tre-colonne, 
     expect(
       screen.getByRole("region", { name: "Elenco note" })
     ).toBeInTheDocument()
+  })
+
+  it("senza note la zona «Elenco note» non prende il Tab; con la prima nota lo prende (miglioria)", async () => {
+    backend.state.holdNotes = false
+    backend.state.chats = { 3: [] }
+    renderNotes(column("c-42"))
+    const user = userEvent.setup()
+
+    const list = await screen.findByRole("region", { name: "Elenco note" })
+    await screen.findByText("0 / 0")
+    expect(list).not.toHaveAttribute("tabindex")
+
+    await user.type(field(), "Prima nota")
+    await user.click(screen.getByRole("button", { name: "Commenta" }))
+
+    await waitFor(() => expect(list).toHaveAttribute("tabindex", "0"))
   })
 
   it("gli autori delle note sono h3, sotto l'h2 «Note»", async () => {

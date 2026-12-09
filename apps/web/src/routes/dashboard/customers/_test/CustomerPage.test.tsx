@@ -444,6 +444,43 @@ describe("CustomerPage, la pagina intera (scheda-cliente-tre-colonne)", () => {
     await waitFor(() => expect(document.activeElement).toBe(title))
   })
 
+  it("passando a un altro cliente con la pagina montata, il focus va sul titolo del nuovo cliente (miglioria)", async () => {
+    const { router } = renderCustomers(
+      PATH,
+      backendWith({
+        customers: [
+          customerOf(),
+          customerOf({ id: "customer-2", surname: "Bianchi", name: "Lia" }),
+        ],
+      }),
+      { ui: <CustomerPage />, route: "/dashboard/customers/:id" }
+    )
+    const first = await screen.findByRole("heading", {
+      level: 1,
+      name: "Rossi Mario",
+    })
+    await waitFor(() => expect(document.activeElement).toBe(first))
+    act(() => (document.activeElement as HTMLElement).blur())
+
+    await act(() => router.navigate("/dashboard/customers/customer-2"))
+
+    const second = await screen.findByRole("heading", {
+      level: 1,
+      name: "Bianchi Lia",
+    })
+    await waitFor(() => expect(document.activeElement).toBe(second))
+    act(() => (document.activeElement as HTMLElement).blur())
+
+    // Back to a customer already read: no skeleton in between
+    await act(() => router.navigate(PATH))
+
+    const again = await screen.findByRole("heading", {
+      level: 1,
+      name: "Rossi Mario",
+    })
+    await waitFor(() => expect(document.activeElement).toBe(again))
+  })
+
   it("un cliente in blacklist ha accanto al titolo il badge «In blacklist» con il testo visibile (AC22)", async () => {
     await open(
       backendWith({
@@ -767,6 +804,25 @@ describe("CustomerPage, il caricamento e la lettura che fallisce", () => {
     expect(await screen.findByText("altra pagina")).toBeVisible()
   })
 
+  it("mentre la scheda carica, i quattro titoli delle sezioni ci sono già, senza i loro contenuti (miglioria)", async () => {
+    const backend = backendWith({ customers: [customerOf()] })
+    backend.state.customerGate = new Promise(() => undefined)
+    renderCustomers(PATH, backend, {
+      ui: <CustomerPage />,
+      route: "/dashboard/customers/:id",
+    })
+
+    await screen.findByRole("button", { name: "Chiudi" })
+    for (const name of [
+      "Anagrafica",
+      "Stato del cliente",
+      "Pratiche Cliente",
+      "Note",
+    ])
+      expect(screen.getByRole("heading", { level: 2, name })).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Salva" })).toBeNull()
+  })
+
   it("mentre la scheda carica Esc lascia la pagina (AC29)", async () => {
     const backend = backendWith({ customers: [customerOf()] })
     backend.state.customerGate = new Promise(() => undefined)
@@ -806,13 +862,17 @@ describe("CustomerPage, il caricamento e la lettura che fallisce", () => {
       ui: <CustomerPage />,
       route: "/dashboard/customers/:id",
     })
-    // The customer and its contact are read, the operators are not
+    // The customer and its contact are read, the operators are not: the
+    // skeleton has the titles of the sections, not their contents
     await new Promise((resolve) => setTimeout(resolve, 100))
-    expect(
-      screen.queryByRole("heading", { name: "Stato del cliente" })
-    ).toBeNull()
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Salva" })).toBeNull()
 
     answer()
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Rossi Mario" })
+    ).toBeVisible()
 
     expect(
       await screen.findByRole("heading", { level: 2, name: "Anagrafica" })
@@ -878,10 +938,16 @@ describe("CustomerPage, il caricamento e la lettura che fallisce", () => {
       route: "/dashboard/customers/:id",
     })
     await new Promise((resolve) => setTimeout(resolve, 100))
-    expect(screen.queryByRole("heading", { name: "Anagrafica" })).toBeNull()
+    // The skeleton has the titles of the sections, not their contents
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Salva" })).toBeNull()
 
     answer()
 
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Rossi Mario" })
+    ).toBeVisible()
+    expect(screen.getByRole("button", { name: "Salva" })).toBeVisible()
     for (const name of [
       "Anagrafica",
       "Stato del cliente",
@@ -990,12 +1056,57 @@ describe("CustomerPage, il caricamento e la lettura che fallisce", () => {
     const { user } = await openChanged(backend)
     await user.click(screen.getByRole("button", { name: "Salva" }))
     await user.click(screen.getByRole("button", { name: "Chiudi" }))
-    await exitDialog()
+    await exitDialog("Salvataggio in corso")
 
     answer()
 
     expect(await screen.findByText("altra pagina")).toBeVisible()
     expect(screen.queryByRole("alertdialog")).toBeNull()
+  })
+
+  it("con il salvataggio in corso la conferma dice che sta salvando, non che le modifiche andranno perse (miglioria)", async () => {
+    const backend = backendWith()
+    let answer = () => undefined as void
+    backend.state.updateGate = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const { user } = await openChanged(backend)
+    await user.click(screen.getByRole("button", { name: "Salva" }))
+    await user.click(screen.getByRole("button", { name: "Chiudi" }))
+
+    const dialog = await exitDialog("Salvataggio in corso")
+    expect(dialog).toHaveAccessibleDescription(
+      "Le modifiche di Anagrafica si stanno salvando: la scheda esce da sola appena sono salvate."
+    )
+    expect(
+      within(dialog).getByRole("button", { name: "Esci subito" })
+    ).toBeVisible()
+    expect(within(dialog).queryByText(/andranno perse/)).toBeNull()
+
+    answer()
+
+    expect(await screen.findByText("altra pagina")).toBeVisible()
+  })
+
+  it("un campo cambiato dopo «Salva» resta da salvare: finito il salvataggio la conferma torna a dire che andrà perso (miglioria)", async () => {
+    const backend = backendWith()
+    let answer = () => undefined as void
+    backend.state.updateGate = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const { user } = await openChanged(backend)
+    await user.click(screen.getByRole("button", { name: "Salva" }))
+    await user.type(fieldOf("Telefono"), "1")
+    await user.click(screen.getByRole("button", { name: "Chiudi" }))
+    await exitDialog("Salvataggio in corso")
+
+    answer()
+
+    const dialog = await exitDialog()
+    expect(dialog).toHaveAccessibleDescription(
+      "Se esci, le modifiche di Anagrafica andranno perse."
+    )
+    expect(screen.queryByText("altra pagina")).toBeNull()
   })
 
   it("due uscite fermate una dopo l'altra: ognuna riporta il focus dove era (AC34)", async () => {
@@ -1145,6 +1256,27 @@ describe("CustomerPage, il caricamento e la lettura che fallisce", () => {
 
     expect(await screen.findByText("altra pagina")).toBeVisible()
     expect(screen.queryByRole("alertdialog")).toBeNull()
+  })
+
+  it("se l'invio di una nota fallisce con la conferma aperta, la scheda esce e un avviso dice dove ritrovarla (miglioria)", async () => {
+    onTestFinished(clearUnsentNotes)
+    const backend = withChat()
+    backend.state.holdNotes = true
+    const { user } = await open(backend)
+
+    await user.type(await noteField(), "Richiamare domani")
+    await user.click(screen.getByRole("button", { name: "Commenta" }))
+    await waitFor(() => expect(backend.state.sends).toHaveLength(1))
+    await user.type(await noteField(), "e poi")
+    await user.click(screen.getByRole("link", { name: "Clienti" }))
+    await exitDialog("Hai una nota non inviata")
+
+    act(() => backend.state.sends[0]!.answer("down"))
+
+    expect(await screen.findByText("altra pagina")).toBeVisible()
+    expect(
+      await screen.findByText("Nota non inviata, la ritrovi nella scheda")
+    ).toBeVisible()
   })
 
   it("«Carica altri messaggi» con una modifica non chiede conferma: cambia solo l'indirizzo", async () => {
