@@ -9,6 +9,7 @@ import {
 } from "react"
 import { type BlockerFunction, useBlocker } from "react-router"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { useUnsentNote } from "@/components/custom/notes/unsentNote"
 
@@ -16,29 +17,46 @@ import { useUnsentNote } from "@/components/custom/notes/unsentNote"
 // (scheda-cliente-tre-colonne, AC32): the changes of «Anagrafica» not saved
 // yet, or a text in the note field that leaving would throw away
 
-/** Tells the page whether «Anagrafica» has changes not saved yet */
-const AnagraficaContext = createContext<(unsaved: boolean) => void>(() => {
-  // Outside the customer page nothing asks before leaving
-})
+interface AnagraficaState {
+  /** Changes not saved yet */
+  unsaved: boolean
+  /** A save in flight */
+  saving: boolean
+}
 
-/** The form of «Anagrafica» says whether it has changes not saved yet */
-export function useReportUnsavedAnagrafica(unsaved: boolean) {
+const CLEAN: AnagraficaState = { unsaved: false, saving: false }
+
+/** Tells the page whether «Anagrafica» has changes not saved yet */
+const AnagraficaContext = createContext<(state: AnagraficaState) => void>(
+  () => {
+    // Outside the customer page nothing asks before leaving
+  }
+)
+
+/**
+ * The form of «Anagrafica» says whether it has changes not saved yet, and
+ * whether a save is in flight
+ */
+export function useReportUnsavedAnagrafica(unsaved: boolean, saving = false) {
   const report = useContext(AnagraficaContext)
   useEffect(() => {
-    report(unsaved)
-    return () => report(false)
-  }, [report, unsaved])
+    report({ unsaved, saving })
+    return () => report(CLEAN)
+  }, [report, unsaved, saving])
 }
 
 const TITLES = {
   anagrafica: "Hai modifiche non salvate in Anagrafica",
   nota: "Hai una nota non inviata",
+  saving: "Salvataggio in corso",
 }
 
 const DESCRIPTIONS = {
   anagrafica: "Se esci, le modifiche di Anagrafica andranno perse.",
   nota: "Se esci, il testo della nota andrà perso.",
   both: "Se esci, le modifiche di Anagrafica e il testo della nota andranno persi.",
+  saving:
+    "Le modifiche di Anagrafica si stanno salvando: la scheda esce da sola appena sono salvate.",
 }
 
 /**
@@ -55,7 +73,8 @@ export function CustomerExitGuard({
   customerId: string
   children: ReactNode
 }) {
-  const [anagrafica, setAnagrafica] = useState(false)
+  const [{ unsaved: anagrafica, saving }, setAnagrafica] =
+    useState<AnagraficaState>(CLEAN)
   const note = useUnsentNote(customerId)
   const nota = note.text.trim() !== "" && !note.failed
   const unsaved = anagrafica || nota
@@ -99,16 +118,32 @@ export function CustomerExitGuard({
   }
 
   // A save in flight that succeeds while the confirmation is open leaves
-  // nothing to lose: the page goes where the user asked (AC32)
+  // nothing to lose: the page goes where the user asked (AC32). A note whose
+  // send failed meanwhile is kept for the customer (AC21): the toast says so,
+  // or the operator would take it for sent
+  const noteFailed = note.failed && note.text.trim() !== ""
   useEffect(() => {
     if (blocker.state !== "blocked" || unsaved || leaving.current) return
     leaving.current = true
+    if (noteFailed)
+      toast.error("", {
+        duration: 8000,
+        description: "Nota non inviata, la ritrovi nella scheda",
+      })
     blocker.proceed()
-  }, [blocker, unsaved])
+  }, [blocker, unsaved, noteFailed])
 
-  const title = anagrafica ? TITLES.anagrafica : TITLES.nota
-  const description =
-    anagrafica && nota
+  // While «Salva» is in flight nothing is lost yet: the page leaves on its
+  // own once the save succeeds (above), and a failure keeps the changes here
+  const onlySaving = anagrafica && saving && !nota
+  const title = onlySaving
+    ? TITLES.saving
+    : anagrafica
+      ? TITLES.anagrafica
+      : TITLES.nota
+  const description = onlySaving
+    ? DESCRIPTIONS.saving
+    : anagrafica && nota
       ? DESCRIPTIONS.both
       : anagrafica
         ? DESCRIPTIONS.anagrafica
@@ -155,7 +190,7 @@ export function CustomerExitGuard({
                 <Button variant="outline">Resta sulla scheda</Button>
               </AlertDialogPrimitive.Cancel>
               <Button variant="destructive" onClick={leave}>
-                Esci senza salvare
+                {onlySaving ? "Esci subito" : "Esci senza salvare"}
               </Button>
             </div>
           </AlertDialogPrimitive.Content>

@@ -497,7 +497,8 @@ export function CustomerChat({
         <div
           role="region"
           aria-label="Elenco note"
-          tabIndex={0}
+          // A stop on the way to the note field only with notes to read
+          tabIndex={messages.length > 0 ? 0 : undefined}
           className={COLUMN_LIST}
           ref={listRef}
           onScroll={handleListScroll}

@@ -54,12 +54,15 @@ export function CustomerHeader({ customer }: Props) {
   const location = useLocation()
   const titleRef = useRef<HTMLHeadingElement>(null)
   const list = listAddressOf(location.state)
-  // The title takes the focus only when the real one shows, once per mount
+  // The title takes the focus when the real one shows, and again for each
+  // customer: back to one already read there is no skeleton in between. A
+  // change of the query alone («Carica altri messaggi») keeps the focus
   const hasTitle = Boolean(customer)
+  const { pathname } = location
 
   useEffect(() => {
     if (hasTitle) titleRef.current?.focus()
-  }, [hasTitle])
+  }, [hasTitle, pathname])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

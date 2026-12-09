@@ -237,3 +237,16 @@ describe("Anagrafica accessibile (AC35)", () => {
     await focusStaysOn(screen.getByRole("button", { name: /Data di nascita/ }))
   })
 })
+
+describe("Anagrafica, «Provenienza» (miglioria)", () => {
+  it("il valore di «Provenienza» ha il testo intero nel suo title, anche quando è accorciato", async () => {
+    await open(
+      backendWith({ customers: [customerOf({ source: "post vendita" })] })
+    )
+
+    const value = await screen.findByText("post vendita", {
+      selector: "span.truncate",
+    })
+    expect(value).toHaveAttribute("title", "post vendita")
+  })
+})
