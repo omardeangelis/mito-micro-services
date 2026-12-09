@@ -2041,3 +2041,121 @@ describe("CustomerChat, bozza della nota non inviata (AC76, D18)", () => {
     expect(failure()).toBeNull()
   })
 })
+
+describe("le note in colonna, nella scheda cliente (scheda-cliente-tre-colonne, AC10, AC27, AC28)", () => {
+  it('con layout="column" la sezione ha un h2 «Note», nessun pulsante per comprimerla, e una zona «Elenco note» raggiungibile con il Tab', async () => {
+    renderNotes(
+      <CustomerChatSection key="c-42" customerId="c-42" layout="column" />
+    )
+
+    // The title is there while the notes load (AC8): the list says they came
+    expect(
+      await screen.findByRole("region", { name: "Elenco note" })
+    ).toHaveAttribute("tabindex", "0")
+    expect(
+      screen.getByRole("heading", { level: 2, name: /^Note/ })
+    ).toBeInTheDocument()
+    expect(document.querySelector("[aria-expanded]")).toBeNull()
+  })
+
+  const column = (customerId: string) => (
+    <CustomerChatSection
+      key={customerId}
+      customerId={customerId}
+      layout="column"
+    />
+  )
+  const loadMore = () =>
+    screen.getByRole("button", { name: "Carica altri messaggi" })
+
+  it("a ogni «Carica altri messaggi» annuncia quante note ha caricato; quando il pulsante sparisce il focus va alla più vecchia delle note caricate (AC34)", async () => {
+    backend.state.holdNotes = false
+    backend.state.chats = {
+      3: Array.from({ length: 12 }, (_, index) =>
+        note(index + 1, `Nota ${index + 1}`)
+      ),
+    }
+    renderNotes(column("c-42"))
+    const user = userEvent.setup()
+    expect(await screen.findByText("Nota 12")).toBeTruthy()
+
+    await user.click(loadMore())
+    await screen.findByText("Nota 3")
+    await waitFor(() => expect(status().textContent).toBe("5 note caricate"))
+    // The button is still there, with the focus
+    expect(document.activeElement).toBe(loadMore())
+
+    await user.click(loadMore())
+    await screen.findByText("Nota 1")
+    await waitFor(() => expect(status().textContent).toBe("2 note caricate"))
+    expect(
+      screen.queryByRole("button", { name: "Carica altri messaggi" })
+    ).toBeNull()
+    expect(screen.getByText("12 / 12")).toBeTruthy()
+    const oldest = screen.getByText("Nota 1").closest("article")!
+    expect(document.activeElement).toBe(oldest)
+    expect(oldest).toHaveAttribute("tabindex", "-1")
+  })
+
+  it("un cliente senza chat ha l'h2 «Note», sotto l'h3 «Inizia una nuova chat» e «Avvia una chat» (AC8, AC10, AC35)", async () => {
+    backend.state.customers = [customerOf({ id: "c-42", chatId: null })]
+    renderNotes(column("c-42"))
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 3,
+        name: "Inizia una nuova chat",
+      })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Note" })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Avvia una chat" })
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { level: 4 })).toBeNull()
+  })
+
+  it("avviata la chat, il focus va nel campo della nota e la colonna dice «Note 0 / 0» (AC33, AC34)", async () => {
+    backend.state.holdNotes = false
+    backend.state.customers = [customerOf({ id: "c-42", chatId: null })]
+    renderNotes(column("c-42"))
+    const user = userEvent.setup()
+
+    await user.click(
+      await screen.findByRole("button", { name: "Avvia una chat" })
+    )
+
+    await waitFor(() => expect(document.activeElement).toBe(field()))
+    expect(screen.getByRole("heading", { level: 2, name: "Note" })).toBeTruthy()
+    expect(screen.getByText("0 / 0")).toBeTruthy()
+    expect(
+      screen.getByRole("region", { name: "Elenco note" })
+    ).toBeInTheDocument()
+  })
+
+  it("gli autori delle note sono h3, sotto l'h2 «Note»", async () => {
+    backend.state.holdNotes = false
+    backend.state.chats = { 3: [note(1, "Prima nota")] }
+    renderNotes(column("c-42"))
+
+    expect(
+      await screen.findByRole("heading", { level: 3, name: "Federica Rossi" })
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { level: 6 })).toBeNull()
+  })
+
+  it("senza layout la sezione resta quella di oggi: h4 «Note» nella fisarmonica e autori h6", async () => {
+    backend.state.holdNotes = false
+    backend.state.chats = { 3: [note(1, "Prima nota")] }
+    renderNotes(section("c-42"))
+
+    expect(
+      await screen.findByRole("heading", { level: 6, name: "Federica Rossi" })
+    ).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 4, name: "Note" })).toBeTruthy()
+    expect(document.querySelector("[aria-expanded]")).not.toBeNull()
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull()
+    expect(screen.queryByRole("region", { name: "Elenco note" })).toBeNull()
+  })
+})

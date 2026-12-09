@@ -4,10 +4,27 @@ import { CopyIcon } from "lucide-react"
 import React from "react"
 import { toast } from "sonner"
 
-type Props = InputProps & { canCopy?: boolean }
+type Props = InputProps & {
+  canCopy?: boolean
+  /**
+   * The copy button's name. The practice page still has today's name until
+   * its own fix (scheda-cliente-tre-colonne, D6: only the customer page
+   * changes before the release)
+   */
+  copyLabel?: string
+}
 
 const InputWithCopy = React.forwardRef<HTMLInputElement, Props>(
-  ({ className, type, canCopy, ...props }, ref) => {
+  (
+    {
+      className,
+      type,
+      canCopy,
+      copyLabel = "Toggle password visibility",
+      ...props
+    },
+    ref
+  ) => {
     const [, copy] = useCopyToClipboard()
     return (
       <div className="relative flex w-full">
@@ -16,7 +33,7 @@ const InputWithCopy = React.forwardRef<HTMLInputElement, Props>(
           <div
             role="button"
             tabIndex={0}
-            aria-label="Toggle password visibility"
+            aria-label={copyLabel}
             onClick={(e: React.BaseSyntheticEvent) => {
               e.preventDefault()
               e.stopPropagation()
@@ -35,7 +52,7 @@ const InputWithCopy = React.forwardRef<HTMLInputElement, Props>(
           >
             <CopyIcon size={20} className="text-muted-foreground" />
 
-            <span className="sr-only">Toggle password visibility</span>
+            <span className="sr-only">{copyLabel}</span>
           </div>
         ) : null}
       </div>

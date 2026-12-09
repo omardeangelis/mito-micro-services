@@ -1,5 +1,5 @@
 import * as React from "react"
-import { format } from "date-fns"
+import { format, type Locale } from "date-fns"
 import { Calendar as CalendarIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
@@ -66,6 +66,12 @@ interface DatePickerFormItemProps {
   label: string
   onlyFuture?: boolean
   disabled?: Matcher
+  /** Of the dates shown (default: English) */
+  locale?: Locale
+  /** Of the trigger button */
+  className?: string
+  /** Of the label (default `mb-1`, the space the other forms have today) */
+  labelClassName?: string
 }
 
 type FormItemProps = React.ComponentProps<typeof FormItem>
@@ -76,6 +82,9 @@ export function DatePickerFormItem({
   label,
   onlyFuture,
   disabled,
+  locale,
+  className,
+  labelClassName = "mb-1",
   fromDate,
   fromYear,
   ...rest
@@ -89,7 +98,7 @@ export function DatePickerFormItem({
   )
   return (
     <FormItem className="flex flex-col" {...rest}>
-      <FormLabel className="mb-1">{label}</FormLabel>
+      <FormLabel className={labelClassName}>{label}</FormLabel>
       <Popover>
         <PopoverTrigger asChild>
           <FormControl>
@@ -98,11 +107,12 @@ export function DatePickerFormItem({
               className={cn(
                 triggerField,
                 "min-w-[240px] pl-3 text-left",
-                !fieldValue && "text-muted-foreground"
+                !fieldValue && "text-muted-foreground",
+                className
               )}
             >
               {fieldValue ? (
-                format(fieldValue, "PPP")
+                format(fieldValue, "PPP", { locale })
               ) : (
                 <span>Scegli una data</span>
               )}
@@ -112,6 +122,7 @@ export function DatePickerFormItem({
         </PopoverTrigger>
         <PopoverContent className="w-auto p-0" align="start">
           <Calendar
+            locale={locale}
             mode="single"
             captionLayout="dropdown"
             fixedWeeks

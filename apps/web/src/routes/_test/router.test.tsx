@@ -245,7 +245,7 @@ describe("le rotte (§5)", () => {
 
   it.each([
     ["/dashboard/customers/new", "Nuovo cliente"],
-    ["/dashboard/customers/customer-1", "Scheda Cliente"],
+    ["/dashboard/customers/customer-1", "Rossi Mario"],
     ["/dashboard/customers/customer-1/connect", "Dettaglio Pratica"],
   ])(
     "un link diretto a %s apre la sua pagina (3.1)",
@@ -267,6 +267,34 @@ describe("le rotte (§5)", () => {
       expect(
         await screen.findByText(title, {}, { timeout: 10000 })
       ).toBeInTheDocument()
+    },
+    15000
+  )
+
+  it.each([
+    ["/dashboard/customers/new", "Nuovo cliente", "h-[calc(100dvh-16px)]"],
+    ["/dashboard/customers/customer-1", "Rossi Mario", "h-[calc(100dvh-1rem)]"],
+  ])(
+    "il foglio di %s è alto quanto oggi, solo la scheda cliente segue il carattere (R6, AC35)",
+    async (path, title, height) => {
+      const customers = fakeCustomers()
+      window.history.replaceState(null, "", path)
+      const router = createBrowserRouter(routes)
+      onTestFinished(() => {
+        router.dispose()
+        window.history.replaceState(null, "", "/")
+      })
+      renderWithApi(<RouterProvider router={router} />, {
+        handlers: Layer.merge(backend.handlers, customers.handlers),
+        auth: backend.auth,
+      })
+
+      expect(
+        await screen.findByText(title, {}, { timeout: 10000 })
+      ).toBeInTheDocument()
+      expect(document.querySelector("main > .rounded-sheet")).toHaveClass(
+        height
+      )
     },
     15000
   )

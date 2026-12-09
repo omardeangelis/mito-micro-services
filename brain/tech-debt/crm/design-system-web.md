@@ -5,11 +5,16 @@ links:
   - "[[specs/crm/design-system-web/SPEC]]"
   - "[[specs/crm/design-system-web/IMPLEMENTATION-NOTES]]"
   - "[[specs/crm/design-system-web/REPORT]]"
+  - "[[specs/crm/scheda-cliente-tre-colonne/SPEC]]"
 created: 2026-10-29
-updated: 2026-10-29
+updated: 2026-12-09
 ---
 
 # Tech debt: design system di `apps/web` ("Indaco notte")
+
+## [2026-12-09] Dalla revisione UI del prototipo di [[specs/crm/scheda-cliente-tre-colonne/SPEC]]
+
+- **Bordo dei campi a 1,53:1.** `--input`, il bordo di `Input`, `Textarea` e dei selettori, ha contrasto 1,53:1 sullo sfondo delle schede; per un bordo che dice dove sta un campo ne serve 3:1 (WCAG 1.4.11). Misurato da `ui-reviewer` su Chromium 153, nella scheda cliente a 1440 px. Leonardo ha deciso di correggerlo qui, per tutta l'app, e non nella scheda cliente (domanda 10 di quella spec, 2026-12-09).
 
 ## [2026-10-29] Da `implement-spec`, da T22 e dai giri 1, 2 e 3 di [[specs/crm/design-system-web/REPORT]]
 

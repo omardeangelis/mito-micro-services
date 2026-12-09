@@ -47,6 +47,13 @@ export const useActiveOperators = () =>
   useQuery(activeOperatorsOptions(useRun()))
 
 /**
+ * The same operators for a page that cannot show without them (the customer
+ * page, AC31): a failed read with nothing to show reaches the route's error
+ */
+export const usePageOperators = () =>
+  useQuery({ ...activeOperatorsOptions(useRun()), ...routeErrorWhenEmpty })
+
+/**
  * The team of the settings (`GET /operator/team`, admin): the active
  * operators with role and email. A failure with none on screen goes to the
  * error of the route

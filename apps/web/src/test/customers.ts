@@ -25,6 +25,7 @@ import {
   NotMessageAuthor,
   type OperatorNotFound,
   type PracticeExists,
+  type Unauthorized,
 } from "@mito/contract/errors"
 import { type NewPratica } from "@mito/contract/pratiche"
 import { type ChatMessage } from "@mito/contract/chat"
@@ -37,7 +38,7 @@ import {
   type CustomerAlert,
   type Task,
 } from "@mito/contract/task"
-import { ada, type FakeHandlers, type GroupService } from "./api"
+import { ada, type FakeHandlers, type GroupService } from "./fakeBackend"
 
 type OperatorWithRole = typeof OperatorWithRoleSchema.Type
 type CustomerPractice = typeof CustomerPracticeSchema.Type
@@ -236,6 +237,10 @@ export function fakeCustomers(
     /** What the next write answers instead of succeeding */
     insertFails: false,
     updateFails: false,
+    /** The next update of a customer fails with this typed error (the session expired) */
+    updateError: undefined as Unauthorized | undefined,
+    /** While set, the update of a customer waits for it before it answers */
+    updateGate: undefined as Promise<void> | undefined,
     handoverError: undefined as
       | CustomerNotFound
       | CustomerAssignmentForbidden
@@ -271,6 +276,10 @@ export function fakeCustomers(
     chatGate: undefined as Promise<void> | undefined,
     /** While set, the detail of a customer waits for it */
     customerGate: undefined as Promise<void> | undefined,
+    /** While set, the list of the operators waits for it */
+    operatorsGate: undefined as Promise<void> | undefined,
+    /** While set, the practices of a customer wait for it */
+    practicesGate: undefined as Promise<void> | undefined,
     /** The authors looked up, in order */
     operatorReads: [] as number[],
     /** While set, the lookup of an author waits for it */
@@ -394,7 +403,9 @@ export function fakeCustomers(
           )
         )
         .handle("getAllPraticaByCustomer", ({ params }) =>
-          Effect.sync(() => state.practices[params.id] ?? [])
+          Effect.promise(() => state.practicesGate ?? Promise.resolve()).pipe(
+            Effect.andThen(Effect.sync(() => state.practices[params.id] ?? []))
+          )
         )
         .handle("insertCustomer", ({ payload }) =>
           Effect.suspend(() => {
@@ -405,23 +416,28 @@ export function fakeCustomers(
           })
         )
         .handle("updateCustomerFromDashboard", ({ params, payload }) =>
-          Effect.suspend(() => {
-            if (state.updateFails) return Effect.die("backend down")
-            state.updated.push({ id: params.id, profile: payload })
-            state.customers = state.customers.map((customer) =>
-              customer.id === params.id
-                ? {
-                    ...customer,
-                    ...Object.fromEntries(
-                      Object.entries(payload).filter(
-                        ([, value]) => value !== undefined
-                      )
-                    ),
-                  }
-                : customer
+          Effect.promise(() => state.updateGate ?? Promise.resolve()).pipe(
+            Effect.andThen(
+              Effect.suspend(() => {
+                if (state.updateFails) return Effect.die("backend down")
+                if (state.updateError) return Effect.fail(state.updateError)
+                state.updated.push({ id: params.id, profile: payload })
+                state.customers = state.customers.map((customer) =>
+                  customer.id === params.id
+                    ? {
+                        ...customer,
+                        ...Object.fromEntries(
+                          Object.entries(payload).filter(
+                            ([, value]) => value !== undefined
+                          )
+                        ),
+                      }
+                    : customer
+                )
+                return Effect.succeed([{ id: params.id }])
+              })
             )
-            return Effect.succeed([{ id: params.id }])
-          })
+          )
         )
         .handle("handleCustomerBlackList", ({ params, payload }) =>
           Effect.sync(() => {
@@ -466,7 +482,9 @@ export function fakeCustomers(
     HttpApiBuilder.group(MitoApi, "operator", (handlers) =>
       handlers
         .handle("getAllUniqueOperators", () =>
-          Effect.sync(() => state.operators)
+          Effect.promise(() => state.operatorsGate ?? Promise.resolve()).pipe(
+            Effect.andThen(Effect.sync(() => state.operators))
+          )
         )
         .handle("getOperatorById", ({ params }) =>
           Effect.suspend(() => {

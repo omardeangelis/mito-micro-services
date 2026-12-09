@@ -70,6 +70,23 @@ describe("CustomersPage, la lista", () => {
     expect(window.location.pathname).toBe("/dashboard/customers/customer-1")
   })
 
+  it("la riga porta al cliente l'indirizzo della lista, con filtri, ordine e pagina (AC4)", async () => {
+    const user = userEvent.setup()
+    const { router } = renderCustomers(
+      "/dashboard/customers?q=Rossi&order_by=name&sorted_by=asc",
+      fakeCustomers()
+    )
+    await showRows()
+    // The list as the bar shows it, with what the page added to it
+    const shown = `${window.location.pathname}${window.location.search}`
+    expect(shown).toContain("q=Rossi")
+
+    await user.click(screen.getByText("RSSMRA80A01H501U"))
+
+    expect(await screen.findByText("altra pagina")).toBeTruthy()
+    expect(router.state.location.state).toEqual({ list: shown })
+  })
+
   it("se la prima pagina non arriva mostra l'errore della rotta", async () => {
     const backend = fakeCustomers()
     backend.state.failingList = true

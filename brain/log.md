@@ -12,6 +12,42 @@ Append-only ingest/spec log. Newest first. Cap at 50 entries; drop the oldest wh
 
 <!-- Entries are appended by create-spec (spec creation) and docs-maintenance (ingest). Format:
 
+## [2026-12-09] implement | Scheda cliente a tre colonne
+- Spec: [[specs/crm/scheda-cliente-tre-colonne/SPEC]] → implemented
+- Plan: T1–T12 Complete; note: [[specs/crm/scheda-cliente-tre-colonne/IMPLEMENTATION-NOTES]]
+- Audit: AC1–AC35 Met; revisione SHIP al giro 5; checklist umana prima del merge
+
+## [2026-12-09] review | Scheda cliente a tre colonne (giri 2–5)
+- Report: [[specs/crm/scheda-cliente-tre-colonne/REPORT]]
+- Scope: spec
+- Verdict: SHIP
+- Impact: critical
+- Verifiers: v1 al giro 4, v2 al 3, v3 al 2, v4 al 5; AC29 emendato da Leonardo (sotto i 1280 px Pratiche e Note seguono i dati)
+
+## [2026-12-09] review | Scheda cliente a tre colonne
+- Report: [[specs/crm/scheda-cliente-tre-colonne/REPORT]]
+- Scope: spec
+- Verdict: DO NOT SHIP
+- Impact: critical
+- Verifiers: 8 (1 blocker, 6 major)
+
+## [2026-12-09] plan | Scheda cliente a tre colonne
+- Created plan: [[specs/crm/scheda-cliente-tre-colonne/PLAN]] (G0, T1–T12, 8 onde)
+- Domain: crm
+- Status: Planned
+
+## [2026-12-09] spec | Scheda cliente a tre colonne (revisioni del prototipo)
+- Updated spec: [[specs/crm/scheda-cliente-tre-colonne/SPEC]] (AC32–AC35 nuovi; AC3, AC5, AC6, AC13, AC16–AC23, AC28–AC31 rivisti)
+- Flow: [[specs/crm/scheda-cliente-tre-colonne/FLOW]]
+- States: [[specs/crm/scheda-cliente-tre-colonne/STATES]]
+- Domain: crm
+- Status: Draft
+
+## [2026-12-08] spec | Scheda cliente a tre colonne
+- Created spec: [[specs/crm/scheda-cliente-tre-colonne/SPEC]]
+- Domain: crm
+- Status: Draft
+
 ## [2026-11-10] implement | Andamenti delle chiamate
 - Updated: [[specs/crm/andamenti-chiamate/SPEC]] implemented, [[specs/crm/andamenti-chiamate/PLAN]] Complete (T1–T17), [[specs/crm/andamenti-chiamate/IMPLEMENTATION-NOTES]] con l'audit dei criteri; [[specs/crm/andamenti-chiamate/REPORT]] SHIP al giro 2, i cinque MAJOR corretti; [[tech-debt/crm/andamenti-chiamate]] aggiornato (a 375 px restano solo i bersagli)
 

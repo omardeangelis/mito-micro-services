@@ -1,17 +1,28 @@
 import { useRef } from "react"
 import { useParams } from "react-router"
-import { Skeleton } from "@/components/ui/skeleton"
-import { useCustomer } from "@/api/customer"
+import { useCustomer, useCustomerPractices } from "@/api/customer"
+import { usePageOperators } from "@/api/operator"
 import { useActiveTask, useContactDetail, useCustomerAlerts } from "@/api/task"
 import { CustomerChatSection } from "@/components/custom/notes/CustomerChatSection"
-import { CustomerSheet } from "./detail/_components/CustomerSheet"
+import { CustomerHeader } from "./detail/_components/CustomerHeader"
+import { CustomerNotFound } from "./detail/_components/CustomerNotFound"
+import { CustomerPageSkeleton } from "./detail/_components/CustomerPageSkeleton"
+import {
+  CustomerColumns,
+  CustomerPageLayout,
+} from "./detail/_components/CustomerPageLayout"
+import { CustomerAnnounceProvider } from "./detail/_components/announce"
 import { CustomerPraticaSection } from "./detail/_components/CustomersPraticaSection"
 import { CustomerFormSection } from "./detail/_components/CustomerFormSection"
 import { CustomerContactSummary } from "./detail/_components/CustomerContactSummary"
 import { CustomerCreateContact } from "./detail/_components/CustomerCreateContact"
+import { CustomerExitGuard } from "./detail/_components/useExitGuard"
 import type { HandoverActiveContact } from "./detail/_components/CustomerHandoverDialog"
 import { type Customer } from "@mito/contract/customer"
 import { type ContactDetail, type Task } from "@mito/contract/task"
+
+/** The sheet keeps its margins at any font size on this page (AC35, R6) */
+export const handle = { sheetFollowsFont: true }
 
 /**
  * The customer sheet (`/dashboard/customers/:id`), as `customers/[id]/page.tsx`
@@ -35,8 +46,16 @@ export function Component() {
     enabled: task !== undefined,
   })
 
+  // Anagrafica needs the operators and Pratiche its practices: the page waits
+  // for them too, so no column shows without its title or moves when they
+  // arrive (AC8, AC29), and a failed read reaches the route's error (AC31)
+  const operators = usePageOperators()
+  const practices = useCustomerPractices(id)
+
   const ready =
     customer.data !== undefined &&
+    operators.data !== undefined &&
+    practices.data !== undefined &&
     customerTasks.data !== undefined &&
     (task === undefined ||
       (activeContactDetail.data !== undefined &&
@@ -44,8 +63,10 @@ export function Component() {
   // The last complete view: after a save the page shows it until the new one
   // is complete, as `router.refresh()` kept the page on screen
   const shown = useRef<View | undefined>(undefined)
+  // A customer that does not exist (deleted, say) has its own view; a failed
+  // read is not caught here, it reaches the route's error element
+  if (customer.data === null) return <CustomerNotFound />
   if (ready) {
-    if (customer.data === null) throw new Error(`Cliente ${id} non trovato`)
     const openAlert = task
       ? alerts.data?.find(
           (alert) => alert.id === task.alertId && !alert.isResolved
@@ -65,30 +86,49 @@ export function Component() {
     }
   }
   const view = shown.current?.customer.id === id ? shown.current : undefined
-  if (view === undefined) return <Skeleton className="h-80 w-full rounded-md" />
+  if (view === undefined) return <CustomerPageSkeleton />
   const { task: activeTask, activeContact, contactDetail } = view
 
   return (
-    <CustomerSheet id={id} blackListStatus={view.customer.blackListStatus}>
-      <CustomerFormSection
-        customer={view.customer}
-        activeContact={activeContact}
-      />
-      {contactDetail ? (
-        <CustomerContactSummary
-          customerId={id}
-          contact={contactDetail.contact}
-          alert={contactDetail.alert}
-        />
-      ) : (
-        <CustomerCreateContact
-          customerId={id}
-          customerOperatorId={view.customer.operatorId}
-        />
-      )}
-      <CustomerPraticaSection id={id} activeTaskState={activeTask?.state} />
-      <CustomerChatSection key={id} customerId={id} />
-    </CustomerSheet>
+    <CustomerPageLayout>
+      {/* Leaving with unsaved changes or an unsent note asks first (AC32) */}
+      <CustomerExitGuard customerId={id}>
+        <CustomerAnnounceProvider>
+          <CustomerHeader customer={view.customer} />
+          <CustomerColumns
+            anagrafica={
+              <CustomerFormSection
+                customer={view.customer}
+                activeContact={activeContact}
+              />
+            }
+            stato={
+              <>
+                {contactDetail ? (
+                  <CustomerContactSummary
+                    customerId={id}
+                    contact={contactDetail.contact}
+                    alert={contactDetail.alert}
+                  />
+                ) : (
+                  <CustomerCreateContact
+                    customerId={id}
+                    customerOperatorId={view.customer.operatorId}
+                  />
+                )}
+                <CustomerPraticaSection
+                  id={id}
+                  activeTaskState={activeTask?.state}
+                />
+              </>
+            }
+            note={
+              <CustomerChatSection key={id} customerId={id} layout="column" />
+            }
+          />
+        </CustomerAnnounceProvider>
+      </CustomerExitGuard>
+    </CustomerPageLayout>
   )
 }
 

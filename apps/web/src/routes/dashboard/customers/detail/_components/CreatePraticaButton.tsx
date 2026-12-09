@@ -1,3 +1,4 @@
+import { useLocation } from "react-router"
 import { Button } from "@/components/ui/button"
 import {
   Tooltip,
@@ -17,6 +18,8 @@ export const CreatePraticaTooltipButton = ({
   id: string
 }) => {
   const navigate = useRouter()
+  // The list the user came from goes along, and back (AC4)
+  const { state } = useLocation() as { state: unknown }
   return (
     <TooltipProvider>
       <Tooltip>
@@ -25,7 +28,7 @@ export const CreatePraticaTooltipButton = ({
             disabled={disabled}
             variant={(disabled && "disabled") || "default"}
             onClick={() =>
-              navigate.replace(`/dashboard/customers/${id}/connect`)
+              navigate.replace(`/dashboard/customers/${id}/connect`, { state })
             }
           >
             {children}

@@ -29,6 +29,7 @@ import { PracticeState } from "@mito/contract/customer"
 import { emailPattern, type NewPratica } from "@mito/contract/pratiche"
 import { nanoid } from "nanoid"
 import { DatePickerFormItem } from "@/components/custom/date-picker"
+import { useLocation } from "react-router"
 import { useRouter } from "@/lib/navigation"
 import { useFindCustomersByCode, useSedi } from "@/api/customer"
 import { useCreatePratica, useRegions } from "@/api/pratiche"
@@ -130,6 +131,8 @@ function NewPraticaFormFields({
   >([])
 
   const router = useRouter()
+  // The list the user came from goes back to the sheet (AC4)
+  const { state } = useLocation() as { state: unknown }
 
   const handleSubmit = form.handleSubmit(
     async (values) => {
@@ -166,7 +169,7 @@ function NewPraticaFormFields({
           ),
         })
       }
-      router.replace(`/dashboard/customers/${customerID}`)
+      router.replace(`/dashboard/customers/${customerID}`, { state })
     },
     (error) => {
       console.error(error)

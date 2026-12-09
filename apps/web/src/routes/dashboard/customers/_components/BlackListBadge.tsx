@@ -4,7 +4,13 @@ import { type BlackListStatus } from "@mito/contract/customer"
 import { CircleAlertIcon, ThumbsUpIcon } from "lucide-react"
 
 type BadgeProps = React.ComponentProps<typeof Badge>
-type Props = { state: BlackListStatus } & BadgeProps
+type Props = { state: BlackListStatus; withText?: boolean } & BadgeProps
+
+const texts: Record<BlackListStatus, string> = {
+  blacklisted: "In blacklist",
+  review: "Blacklist in revisione",
+  whitelisted: "Whitelist",
+}
 
 // The glyph is filled with the tone's text and cut out with its fill, whole
 // class names per state (never composed)
@@ -14,11 +20,16 @@ const iconClasses: Record<BlackListStatus, string> = {
   whitelisted: "fill-tag-green-text text-tag-green-bg",
 }
 
-export const BlackListBadge = ({ state, ...rest }: Props) => {
+export const BlackListBadge = ({ state, withText = false, ...rest }: Props) => {
   const Icon = state === "whitelisted" ? ThumbsUpIcon : CircleAlertIcon
   return (
     <Badge {...rest} tone={blacklistTone(state)}>
-      <Icon size={16} className={iconClasses[state]} />
+      <Icon
+        size={16}
+        className={iconClasses[state]}
+        aria-hidden={withText ? "true" : undefined}
+      />
+      {withText ? texts[state] : null}
     </Badge>
   )
 }
