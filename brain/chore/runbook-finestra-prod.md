@@ -21,7 +21,7 @@ La finestra unica del rilascio in prod (R10 di [[chore/roadmap-nuovo-stack]], fa
 - i cron da GitHub Actions a Cloud Scheduler;
 - l'app React (`apps/web`) sul dominio `crm.dbmito.it`.
 
-**Stato: bozza, non ancora provata.** Va provata su staging con i tempi (sezione "Prova su staging") prima del go/no-go di S6. Dal 2026-12-10 gli script di prod sono in `dev` (PR #167, #168, #169), tranne quelli della copia dei dati e della sola lettura di Supabase (M13–M15): la sezione "Cosa manca prima della prova" dice cosa c'è e cosa no.
+**Stato: bozza, non ancora provata.** Va provata su staging con i tempi (sezione "Prova su staging") prima del go/no-go di S6. Dal 2026-12-10 tutti gli script di prod (M1–M16) sono in `dev`, con le PR #167, #168, #169 e #170: la sezione "Cosa manca prima della prova" dice cosa fa ognuno.
 
 Ogni passo ha: i comandi, chi li esegue, cosa ci si aspetta, il tempo (`__ min`, da riempire nella prova) e quando fermarsi. "Fermarsi" vuol dire: niente passo successivo, si decide nel canale della finestra se correggere o fare il rollback prima del go.
 
@@ -60,9 +60,7 @@ Ogni passo ha: i comandi, chi li esegue, cosa ci si aspetta, il tempo (`__ min`,
 | `BACKEND_ORIGIN` | variabile dell'environment GitHub `production` (P1), letta da `deploy-production.yaml` (M12) | L'URL https del servizio, senza path: dove le rewrite di Vercel mandano `/api` (`apps/web/vercelOutput.ts`). Lo stampa `setup-ci-deploy-prod.sh` |
 | `VITE_SENTRY_DSN` | variabile dell'environment GitHub `production` (P1), letta da `deploy-production.yaml` (M12) | Il DSN del progetto Sentry di prod, scritto nel build dell'app React. Senza, il workflow si ferma prima del build |
 | `PROD_DB_REVIEWERS` | `setup-ci-deploy-prod.sh` (P1) | I login GitHub che approvano le migrazioni di prod (environment `production-db`), separati da spazi. Obbligatoria: lo script non ne presume nessuno |
-| `<DA DEFINIRE: bucket d'archivio del dump finale>` | passo F4 | Il piano vuole il dump finale archiviato |
-| `<DA DEFINIRE: ref del progetto Supabase di prod>` e `<DA DEFINIRE: host del pooler di prod>` | passi F3, F4 | Da `.env.prod.local`, solo sul Mac di Leonardo |
-| `<DA DEFINIRE: TimeZone del database di prod>` | passo F4 | Lo script di copia mette `Europe/Rome`, come su sviluppo: va confermato sulla prod (la verifica confronta le impostazioni) |
+| `<DA DEFINIRE: bucket d'archivio del dump finale>` | passi P3, F4 | Il piano vuole il dump finale archiviato. È `--archive-bucket` di `copy-supabase-to-prod.ts`, che non lo crea né ne cambia i permessi: va creato prima di P3, cifrato e leggibile solo da Leonardo |
 | `<DA DEFINIRE: canale della finestra>` | tutti i passi | Dove si annunciano inizio e fine dei passi |
 
 I valori `DA_DEFINIRE` in cima a `apps/api/gcp/deploy-prod.sh` (`INSTANCE_NAME`, `URL`, `BUCKET`, `SENTRY_DSN`, `AUTH_ALLOWED_EMAILS`) si scrivono in una PR su `dev` prima di P4, dopo P1, che dà l'URL. Finché ne manca uno lo script si ferma senza toccare niente. SendGrid in prod non serve: il link via email esiste solo con il login di prova (`packages/server/src/betterAuth/config.ts`), che in prod è spento, e `deploy-prod.sh` non passa secret `SENDGRID_*`.
@@ -77,7 +75,7 @@ Deciso il 2026-12-10: **un solo progetto Vercel**, `mito-micro-services`, che ha
 
 ## Cosa manca prima della prova
 
-Gli script di prod stanno in `apps/api/gcp/`, sul modello di quelli dello staging. Dal 2026-12-10 sono in `dev` tutti tranne M13–M15. Quelli che prendono l'istanza, il bucket o i revisori come argomento si fermano senza: nessun valore di prod è scritto dentro, tranne in cima a `deploy-prod.sh` (sezione "Valori da definire").
+Gli script di prod stanno in `apps/api/gcp/`, sul modello di quelli dello staging. Dal 2026-12-10 sono tutti in `dev`. Quelli che prendono l'istanza, il bucket o i revisori come argomento si fermano senza: nessun valore di prod è scritto dentro, tranne in cima a `deploy-prod.sh` (sezione "Valori da definire").
 
 | # | File | Sul modello di | Cosa fa |
 |---|---|---|---|
@@ -93,9 +91,9 @@ Gli script di prod stanno in `apps/api/gcp/`, sul modello di quelli dello stagin
 | M10 | `apps/api/gcp/deploy-prod.sh <immagine>@sha256:<digest>` | `deploy-staging.sh` | **Fatto** ([PR #169](https://github.com/omardeangelis/mito-micro-services/pull/169)). Il deploy per digest sul servizio di prod, con gli stessi passi dello staging (backup con `BACKUP=1`, job delle migrazioni, revisione senza traffico, `/health` sull'URL del tag, poi il traffico) e l'etichetta `deployed-sha` con `COMMIT_SHA`. Cambia rispetto allo staging: niente `AUTH_TEST_LOGIN`, niente `NEXT_PUBLIC_APP_ENV=staging`; `VERCEL_ENV=production`, `NEXT_PUBLIC_SENTRY_DSN`, `CRON_REPORT_ENV=prod`, `BETTER_AUTH_URL=https://crm.dbmito.it`, `BETTER_AUTH_ALLOWED_HOSTS=crm.dbmito.it`, `--min-instances=1`. Nessun secret `PROD_SENDGRID_*`, `PROD_SUPABASE_*` o `PROD_NEXTAUTH_SECRET`. I valori `DA_DEFINIRE` in cima vanno scritti in una PR prima di P4: finché mancano lo script si ferma |
 | M11 | `apps/api/gcp/build.sh mito-crm-prod` | `build.sh` | **Fatto** (#168): il repository è l'argomento (senza, staging), e lo script stampa il comando di `deploy-prod.sh` con il digest. Serve per l'immagine di prova di T-7 e di T-1 |
 | M12 | `.github/workflows/deploy-production.yaml`, riscritto | `deploy-staging.yaml` | **Fatto** (#168). A ogni push su `main`, un deploy alla volta e mai interrotto (`concurrency` senza `cancel-in-progress`): CI; piano delle migrazioni contro l'etichetta `deployed-sha` della revisione che serve il traffico di prod (`plan-migrations.ts` con `DEPLOY_ENVIRONMENT=prod`); approvazione nell'environment `production-db`, solo se ci sono migrazioni; `deploy-prod.sh` (con il backup solo se ci sono migrazioni); l'app React sul dominio (`pnpm web:build` con `VERCEL_ENV=production`, `VITE_SENTRY_DSN` e, se c'è, `SENTRY_AUTH_TOKEN`, senza `VITE_APP_ENV` e `VITE_AUTH_TEST_LOGIN`; `pnpm exec tsx apps/web/vercelOutput.ts "$BACKEND_ORIGIN"`; `vercel deploy --prebuilt --prod`; `vercel alias set` su `crm.dbmito.it` e controllo con l'API); messaggio su Slack in ogni caso. Nessuna deployment di Next. Prima del build controlla il progetto Vercel: `BACKEND_ORIGIN` e `VITE_SENTRY_DSN` impostate, progetto diverso da quello dello staging, `crm.dbmito.it` suo dominio, verificato, sull'ambiente Production, senza redirect. Il merge `dev` → `main` lo avvia |
-| M13 | `apps/api/gcp/copy-supabase-to-prod.mjs` | `copy-dev-to-staging.mjs` | Dump di Supabase di prod (host diretto, relay IPv6, `pg_dump` 15) → restore nel database `mito` dell'istanza di prod → `ANALYZE` → verifica. Legge la prod solo da `.env.prod.local`. **Non cancella il dump**: lo carica nel bucket d'archivio (cifrato, leggibile solo da Leonardo) e ne stampa dimensione e md5 |
-| M14 | `pnpm db:copy-check:prod` (`src/server/db/scripts/runCopyCheck.ts` con la prod come sorgente, da `.env.prod.local` tramite `loadEnv`) | `db:copy-check:dev` | Oggi `runCopyCheck.ts` accetta solo `NODE_ENV=development` e la sorgente di sviluppo. Lo lancia solo Leonardo, mai un agente (regola di `AGENTS.md` su `NODE_ENV=production`) |
-| M15 | `apps/api/gcp/supabase-prod-readonly.mjs on\|off\|check` | — | Mette Supabase di prod in sola lettura e chiude le connessioni, legge le credenziali da `.env.prod.local` senza stamparle. L'SQL è al passo F3. Prima va provato su Supabase di sviluppo (sezione "Prova su staging") |
+| M13 | `pnpm exec tsx apps/api/gcp/copy-supabase-to-prod.ts --instance <istanza> --archive-bucket <bucket> [--replace]` | `copy-dev-to-staging.mjs` | **Fatto** ([PR #170](https://github.com/omardeangelis/mito-micro-services/pull/170)). Con Docker acceso, `gcloud` e `cloud-sql-proxy`. Legge la prod solo da `.env.prod.local`, e si ferma se esiste `.env.production.local`. Il `TimeZone` del database di Supabase, letto dalla sorgente → `pg_dump` 15 dall'host diretto, tramite un relay su 127.0.0.1 → dimensione e md5 del dump, e il suo caricamento in `gs://<bucket>/supabase-prod-<stamp>.dump` mentre gira il restore → `mito` creato se manca (di `mito_app`, password da `PROD_CLOUDSQL_MITO_APP_PASSWORD`, Auth Proxy su 127.0.0.1:54331), con lo stesso `TimeZone`; se ha già delle tabelle si ferma, salvo `--replace` → `pg_restore` → `ANALYZE` → `pnpm db:copy-check:prod` (M14) → md5 dell'oggetto caricato. Il dump locale si cancella solo se l'oggetto ha lo stesso md5; altrimenti resta sul Mac e lo script ne stampa il percorso. Il bucket non lo crea |
+| M14 | `pnpm db:copy-check:prod [copia]` (`src/server/db/scripts/runCopyCheck.ts` con `NODE_ENV=production`) | `db:copy-check:dev` | **Fatto** (#170). La sorgente è la prod, letta solo da `.env.prod.local` tramite `loadEnv`; la copia deve stare su questa macchina (127.0.0.1, come l'Auth Proxy), con la password in `PGPASSWORD`. Lo lancia solo Leonardo, mai un agente (regola di `AGENTS.md` su `NODE_ENV=production`); `copy-supabase-to-prod.ts` lo lancia da sé |
+| M15 | `pnpm exec tsx apps/api/gcp/supabase-prod-readonly.ts on\|off\|check [--target prod\|dev]` | — | **Fatto** (#170). Mette Supabase in sola lettura e chiude le connessioni (`on`), lo rimette scrivibile (`off`), o guarda soltanto (`check`). Sempre dall'host diretto, mai dal pooler: ogni connessione è un backend suo, e il controllo vede l'impostazione nuova. `on` e `off` finiscono con il controllo, in una sessione nuova, ed escono con 1 se non è quello atteso. `--target prod` (il predefinito) legge solo `.env.prod.local`; `--target dev` legge `.env.development.local`, per la prova su staging. Nessuna credenziale sullo schermo. L'SQL è al passo F3 |
 | M16 | `POST /internal/sentry-check` (`apps/api/src/sentryCheck.ts`) | — | **Fatto** (#169). Fuori da `/api`, quindi nessuna rewrite di Vercel ci arriva; accetta solo il token OIDC dello scheduler di prod, come i cron. Manda a Sentry un errore `SentryCheck` con `ErrorReporter`, la strada dei fallimenti dei cron, e aspetta al più 5 s che parta. Risponde `{"reported":true,"sentry":"sent"}` (o `"timeout"`, o `"off"` se Sentry è spento); 401 senza un token valido; 503 senza `CRON_OIDC_*`. Il comando è al passo F9 |
 
 **Nota sulle variabili richieste dal backend (M10).** Risolta con la #169 e la #166. Il backend importa `@mito/env`, che valida le variabili all'avvio. `NEXTAUTH_SECRET` e `NEXTAUTH_URL` non esistono più (PR D). `SENTRY_AUTH_TOKEN` lo vuole solo `next.config.js`, nel build di produzione di Next. `SUPABASE_KEY` e `NEXT_PUBLIC_SUPABASE_URL` servono solo senza `GCS_BUCKET`, cioè con lo storage su Supabase. Con `VERCEL_ENV=production` il backend di prod richiede le tre variabili di Azure e `NEXT_PUBLIC_SENTRY_DSN`; better-auth vuole `BETTER_AUTH_SECRET` (almeno 32 caratteri) e `BETTER_AUTH_URL`; il database `SUPABASE_DB_CONNECTION_STRING` e `SUPABASE_MITO_PSW`. `deploy-prod.sh` li passa tutti.
@@ -109,7 +107,7 @@ Tutti spuntati prima di fissare la data.
 - [x] PR D di better-auth in `dev` (T11): [PR #166](https://github.com/omardeangelis/mito-micro-services/pull/166) del 2026-12-10, unita prima di G2 per decisione di Leonardo.
 - [ ] G2 confermato da Leonardo, sullo staging finale (con la PR D già dentro).
 - [x] M1–M12 e M16 in `dev`, con i gate di CI verdi: PR #167, #168, #169 del 2026-12-10.
-- [ ] M13–M15 in `dev`, con i gate di CI verdi.
+- [x] M13–M15 in `dev`, con i gate di CI verdi: [PR #170](https://github.com/omardeangelis/mito-micro-services/pull/170) del 2026-12-10.
 - [ ] I valori `DA_DEFINIRE` di `deploy-prod.sh` in `dev` (sezione "Valori da definire").
 - [ ] Le risorse di prod create (T-7, passo P1) e la prova della prod fatta (T-7, passo P3).
 - [ ] La prova su staging fatta, con i tempi scritti.
@@ -118,6 +116,7 @@ Tutti spuntati prima di fissare la data.
 - [ ] Webhook Slack di `#mito-cron-prod`.
 - [ ] Budget alert sul progetto `mito-crm`.
 - [ ] Il rate limit di better-auth dietro la rewrite di Vercel e Cloud Run verificato su staging (TD14 di [[chore/roadmap-nuovo-stack]]).
+- [ ] La copia della prod nello staging (S5 di [[chore/migrazione-gcp]]) e la prova del committente sullo staging. Prima della prova il committente deve poter aprire `https://staging-crm.dbmito.it`, che oggi risponde 302 verso `vercel.com/sso-api`: la Deployment Protection di Vercel è accesa su "All Deployments" ([[chore/staging-vercel]]). Leonardo la spegne per il dominio di produzione del progetto di staging, o la restringe alle deployment di preview. Il passo "Check the staging project" di `deploy-staging.yaml` vuole "All Deployments" e altrimenti ferma il deploy: va cambiato insieme, con una PR. Leonardo controlla anche che `https://staging-crm.dbmito.it/api/auth/callback/microsoft` sia un redirect URI dell'app Azure dello staging.
 
 ## T-7: preparazione
 
@@ -125,7 +124,7 @@ Tutti spuntati prima di fissare la data.
 |---|---|---|---|
 | P1 | Risorse di prod | L (il passo 8 vuole anche `gh` di un amministratore del repo, e le variabili del passo 9 le imposta un amministratore) | Nell'ordine, con `TIPO` e `BUCKET` della sezione "Valori da definire": 1. `sh apps/api/gcp/setup-prod.sh $ISTANZA $TIPO` (crea i 6 job dello scheduler in pausa; stampa l'URL del servizio, che diventa `URL`; si può rilanciare); 2. `node apps/api/gcp/create-prod-db-user.mjs $ISTANZA`; 3. `sh apps/api/gcp/prod-db-access.sh $ISTANZA`; 4. `sh apps/api/gcp/login-prod.sh` (le tre variabili di Azure e `BETTER_AUTH_SECRET` di almeno 32 caratteri; senza `--sendgrid`, perché `deploy-prod.sh` non passa SendGrid); 5. `sh apps/api/gcp/storage-prod.sh $BUCKET`; 6. `sh apps/api/gcp/setup-import-queue.sh prod`; 7. `sh apps/api/gcp/slack-webhook-prod.sh`; 8. `PROD_DB_REVIEWERS="<login> <login>" sh apps/api/gcp/setup-ci-deploy-prod.sh`, poi `sh apps/api/gcp/setup-deploy-backup-prod.sh $ISTANZA`; 9. le variabili dell'environment GitHub `production` che `setup-ci-deploy-prod.sh` stampa: `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOYER_SERVICE_ACCOUNT`, `BACKEND_ORIGIN` (uguale a `URL`) e `VITE_SENTRY_DSN`, più il secret facoltativo `SENTRY_AUTH_TOKEN` (le source map dell'app React su Sentry). Nessun secret di Supabase o di NextAuth in prod. Controllo: `gcloud scheduler jobs list --project=$P --location=$R` mostra i 6 job `mito-crm-prod-*` in `PAUSED`; `gh variable list --env production --repo $REPO` mostra le quattro variabili |
 | P2 | Redirect Azure di prod (G3) | L o O, chi amministra l'app su Entra ID | Aggiungere `https://crm.dbmito.it/api/auth/callback/microsoft` alla registrazione dell'app di prod. Il redirect di oggi (`.../callback/azure-ad`) resta fino alla fine delle dismissioni |
-| P3 | Prova della prod (checklist di S6) | L | `node apps/api/gcp/copy-supabase-to-prod.mjs --replace` sull'istanza di prod, **senza** sola lettura: misura dump, restore e verifica. La verifica deve dire "Identico". Scrivere dimensione del dump e tempi: sono la stima del passo F4 |
+| P3 | Prova della prod (checklist di S6) | L | `pnpm exec tsx apps/api/gcp/copy-supabase-to-prod.ts --instance $ISTANZA --archive-bucket <bucket d'archivio> --replace`, **senza** sola lettura: misura dump, restore e verifica. La verifica deve dire "Identico". Scrivere dimensione del dump e tempi: sono la stima del passo F4 |
 | P4 | Deploy di prova del backend | L | Prima: i valori `DA_DEFINIRE` di `deploy-prod.sh` in `dev` (sezione "Valori da definire"). Poi, da un checkout pulito di `origin/dev`: `sh apps/api/gcp/build.sh mito-crm-prod` (M11), che stampa il comando, e `COMMIT_SHA=$(git rev-parse HEAD) sh apps/api/gcp/deploy-prod.sh <immagine>@sha256:<digest>`. Applica le migrazioni sulla copia di P3 e porta su la revisione. Controlli: `curl -fsS $URL/health` → `{"ok":true}`; `curl -fsS $URL/api/auth/get-session` → `null`; `curl -s -o /dev/null -w '%{http_code}\n' -X POST $URL/internal/sentry-check` → 401. Nessun traffico arriva: il dominio non ha ancora le rewrite |
 | P5 | Conversione di prova (esiti-richiami-stati) | O | Sulla copia di P4: il passo F8. I conteggi sono l'ordine di grandezza atteso per la finestra |
 | P6 | Query di controllo degli account (G3) | L | Sul database di prod, in sola lettura (o sulla copia di P3). Se i conteggi non sono zero, si decide con Leonardo come ricollegare quegli utenti prima della finestra ([[specs/crm/auth-better-auth/PLAN]], T2) |
@@ -206,17 +205,17 @@ L'ordine è quello della fase P di [[chore/migrazione-gcp]]: cron fermi, dati, m
 ### F3. Supabase di prod in sola lettura (passo 2 della fase P)
 
 - **Chi:** L.
-- **Comandi:** `node apps/api/gcp/supabase-prod-readonly.mjs on`, poi `node apps/api/gcp/supabase-prod-readonly.mjs check` (M15). Lo script esegue, sul pooler di prod in session mode:
+- **Comandi:** `pnpm exec tsx apps/api/gcp/supabase-prod-readonly.ts on` (M15). Lo script esegue, sull'host diretto di prod, mai sul pooler:
 
   ```sql
-  -- on: le transazioni nuove del ruolo dell'app sono in sola lettura
+  -- on, in una transazione READ WRITE: le transazioni nuove del ruolo dell'app sono in sola lettura
   ALTER ROLE postgres SET default_transaction_read_only = on;
   -- chiude le connessioni aperte del ruolo: il pooler le riapre in sola lettura
   SELECT pg_terminate_backend(pid) FROM pg_stat_activity
   WHERE usename = 'postgres' AND pid <> pg_backend_pid()
     AND backend_type = 'client backend';
 
-  -- check, in una sessione nuova
+  -- il controllo, in una sessione nuova (anche da solo, con check)
   SHOW default_transaction_read_only;                       -- on
   UPDATE "mito-deutsche_customers" SET id = id WHERE false; -- deve fallire
   SELECT count(*) FROM pg_stat_activity
@@ -224,9 +223,9 @@ L'ordine è quello della fase P di [[chore/migrazione-gcp]]: cron fermi, dati, m
   ```
 
   `ALTER ROLE` e non `ALTER DATABASE`: un ruolo può sempre cambiare le proprie impostazioni, mentre il permesso per `ALTER DATABASE` su Supabase non è provato (B6). In più la verifica della copia confronta le impostazioni del database (`pg_db_role_setting` con `setrole = 0`) e non quelle del ruolo: con `ALTER DATABASE` direbbe "Diverso".
-- **Atteso:** `on`; l'`UPDATE` fallisce con "cannot execute UPDATE in a read-only transaction"; nessuna sessione attiva oltre a quella dello script. L'app Next di oggi mostra errori a ogni salvataggio: è previsto.
+- **Atteso:** la riga "default_transaction_read_only = on; scrittura rifiutata; 0 sessioni attive oltre a questa", uscita 0. L'app Next di oggi mostra errori a ogni salvataggio: è previsto.
 - **Tempo:** `__ min`.
-- **Stop:** l'`UPDATE` riesce, o restano sessioni attive dopo due tentativi. Si torna indietro con `off` (R2).
+- **Stop:** uscita 1 (non è in sola lettura), o sessioni attive anche dopo due `check` (`pnpm exec tsx apps/api/gcp/supabase-prod-readonly.ts check`). Si torna indietro con `off` (R2).
 
 ### F4. Dump, restore e verifica (passo 2 della fase P)
 
@@ -234,13 +233,14 @@ L'ordine è quello della fase P di [[chore/migrazione-gcp]]: cron fermi, dati, m
 - **Comandi:**
 
   ```sh
-  node apps/api/gcp/copy-supabase-to-prod.mjs --replace
+  pnpm exec tsx apps/api/gcp/copy-supabase-to-prod.ts --instance $ISTANZA \
+    --archive-bucket <bucket d'archivio> --replace
   ```
 
-  Lo script (M13) fa: `pg_dump -Fc --schema=public --schema=drizzle --no-owner --no-privileges` dall'host diretto della prod, con `pg_dump` 15 → `pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error` nel database `mito` dell'istanza di prod, via Auth Proxy → `ALTER DATABASE mito SET TimeZone` → `ANALYZE` → `pnpm db:copy-check:prod` (M14) → dump nel bucket d'archivio.
-- **Atteso:** "Identico: <n> tabelle, <n> righe, <n> sequenze, stesso schema", con numeri vicini a quelli di P3. Dimensione e md5 del dump scritti nel canale.
+  Lo script (M13) fa, in fila: il `TimeZone` del database di Supabase; `pg_dump -Fc --schema=public --schema=drizzle --no-owner --no-privileges` dall'host diretto della prod, con `pg_dump` 15; dimensione e md5 del dump, e il suo caricamento nel bucket d'archivio mentre gira il restore; `mito` con lo stesso `TimeZone` (`ALTER DATABASE mito SET TimeZone`); `pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error` nel database `mito` dell'istanza di prod, via Auth Proxy; `ANALYZE`; `pnpm db:copy-check:prod` (M14); l'md5 dell'oggetto caricato.
+- **Atteso:** "Identico: <n> tabelle, <n> righe, <n> sequenze, stesso schema", con numeri vicini a quelli di P3; poi "Dump archiviato: gs://…, <dimensione>, md5 <hex>", da scrivere nel canale.
 - **Tempo:** `__ min` (P3: `__ min`).
-- **Stop:** "Diverso", un errore di `pg_restore`, o un tempo oltre il doppio di P3. Si può rilanciare lo script: Supabase è ancora in sola lettura e la copia ricomincia da capo.
+- **Stop:** "Diverso", un errore di `pg_restore`, o un tempo oltre il doppio di P3. Si può rilanciare lo script: Supabase è ancora in sola lettura e la copia ricomincia da capo. Se il dump non è archiviato, lo script lo dice, esce con 1 e stampa dove resta sul Mac: caricarlo a mano nel bucket d'archivio, poi cancellarlo.
 
 ### F5. Migrazioni su Cloud SQL (passo 3 della fase P)
 
@@ -447,7 +447,7 @@ Vale da F3 a F11. Cloud SQL non ha ricevuto scritture degli utenti: si torna tut
    ```
 
    Controllo: il login di oggi (NextAuth, `azure-ad`) funziona. Un Instant Rollback ferma l'assegnazione automatica del dominio alle deployment nuove, ma il workflow di prod nuovo (M12) forza l'alias a ogni deploy: fino a R4 nessun push su `main`, che riporterebbe il dominio sull'app React.
-2. **R2. Supabase di nuovo scrivibile** (L): `node apps/api/gcp/supabase-prod-readonly.mjs off`, che esegue
+2. **R2. Supabase di nuovo scrivibile** (L): `pnpm exec tsx apps/api/gcp/supabase-prod-readonly.ts off`, che esegue
 
    ```sql
    BEGIN READ WRITE;
@@ -455,7 +455,7 @@ Vale da F3 a F11. Cloud SQL non ha ricevuto scritture degli utenti: si torna tut
    COMMIT;
    ```
 
-   Controllo: `check` dice `off` in una sessione nuova, e un salvataggio dall'app riesce.
+   e poi il controllo in una sessione nuova. Atteso: "default_transaction_read_only = off; scrittura accettata", uscita 0. Poi un salvataggio dall'app di oggi riesce.
 3. **R3. Vercel: niente da togliere.** La finestra non aggiunge variabili al progetto di prod (P10).
 4. **R4. `main` com'era** (O, tramite Claude): `git revert -m 1 <commit del merge>` in una PR su `main`, così un hotfix parte dal codice di oggi. Il push su `main` avvia il workflow del commit del revert, cioè il `deploy-production.yaml` di oggi (solo Next, su Supabase): quel workflow non fa `vercel alias set`, quindi con l'Instant Rollback di R1 la sua deployment non prende il dominio. Dopo il suo deploy si ricontrolla R1.
 5. **R5. I cron di GitHub riaccesi** (O): `gh variable set ALERT_CRON_ENABLED --body true --repo $REPO`; se F12 era iniziato, `gh workflow enable` dei quattro.
@@ -493,17 +493,17 @@ La prova chiude la voce "La finestra di prod provata su staging con il suo runbo
 |---|---|---|
 | F1 | Uguale, con `dev` e `deploy-staging.yaml` | — |
 | F2 | Solo la lettura: `gh variable list --repo $REPO`. La variabile `ALERT_CRON_ENABLED` è della prod: non si cambia | — |
-| F3 | `supabase-prod-readonly.mjs` puntato su **Supabase di sviluppo** (la sorgente della copia dello staging), con `on`, `check` e `off` | Avvisare Omar prima: chi usa il database di sviluppo non salva per qualche minuto |
+| F3 | `pnpm exec tsx apps/api/gcp/supabase-prod-readonly.ts on --target dev`, poi `check --target dev` e `off --target dev`: **Supabase di sviluppo**, la sorgente della copia dello staging | Avvisare Omar prima: chi usa il database di sviluppo non salva per qualche minuto |
 | F4 | `node apps/api/gcp/copy-dev-to-staging.mjs --replace` con sviluppo in sola lettura. I tempi veri della prod vengono da P3 | — |
-| F5 | Backup on-demand e `gcloud run jobs execute mito-crm-staging-migrate --wait`. Dopo la copia di S5 (prod → staging) le migrazioni da applicare sono quelle vere | Senza S5 il job risponde `Migrations applied: 0`: si misura solo il tempo del job |
+| F5 | Backup on-demand e `gcloud run jobs execute mito-crm-staging-migrate --wait`. Il job risponde di solito `Migrations applied: 0`: la copia di S5 applica le migrazioni di `dev` prima di arrivare sullo staging. Il tempo vero delle migrazioni sui dati di prod è quello che S5 stampa ("Migrazioni di dev applicate: <n> (<s> s)") | Il job da solo misura solo il proprio giro |
 | F6 | `gh workflow run deploy-staging.yaml --repo $REPO --ref dev` e i tempi della run. Il workflow di prod (M12) gira solo da `main` (gli environment `production` e `production-db` non fanno entrare altri branch): la prima volta è in finestra. `deploy-staging.yaml` ha gli stessi passi (piano, approvazione, deploy del backend, app React con l'alias) | — |
 | F7 | Gli stessi `curl` su `$URL` dello staging e `https://staging-crm.dbmito.it`; sul servizio di staging le variabili attese sono quelle di staging | — |
-| F8 | `resume`, `run`, `pause` di `mito-crm-staging-convert-contact-states`, conteggi su Slack e in `cron_run` | Provare anche un secondo giro: deve convertire 0 righe |
+| F8 | `resume`, `run`, `pause` di `mito-crm-staging-convert-contact-states`, conteggi su Slack e in `cron_run`. Si fa subito dopo la copia di S5, che porta sullo staging i dati di prod con gli stati vecchi: è la prova di F8 sui dati veri, con conteggi dello stesso ordine di quelli della finestra | Provare anche un secondo giro: deve convertire 0 righe |
 | F9 | Gli stessi comandi con `mito-crm-staging-sentry-check`, `mito-crm-scheduler-staging@mito-crm.iam.gserviceaccount.com`, `SVC=mito-crm-staging` e l'URL dello staging. Su staging Sentry è spento per scelta (`apps/api/src/_test/instrument.test.ts`), quindi la risposta è `{"reported":true,"sentry":"off"}`: si provano la rotta, il token e i comandi, non l'arrivo su Sentry | Cancellare il job alla fine |
 | F10 | Lo stesso smoke test su `https://staging-crm.dbmito.it` | — |
 | F12 | `pause` e `resume` dei job `mito-crm-staging-*` di giorno, lontano dai loro orari | Rimetterli `ENABLED`: sono le notti del go/no-go |
 | R1 | `vercel promote` della deployment precedente del progetto di staging, poi di nuovo l'ultima. Misurare quanto ci mette `staging-crm.dbmito.it` a cambiare | Togliere l'Instant Rollback alla fine: il prossimo deploy di staging se ne accorge (passo dell'alias), ma meglio non lasciarlo |
-| R2 | `supabase-prod-readonly.mjs off` su sviluppo (con F3) | — |
+| R2 | `pnpm exec tsx apps/api/gcp/supabase-prod-readonly.ts off --target dev` (con F3) | — |
 | R4 | Non si prova su `main`. Si scrive il comando del revert nella nota della prova | — |
 | C2 | `gcloud run services update-traffic mito-crm-staging --to-revisions=<precedente>=100`, poi `--to-latest` | — |
 | C3 | Un restore di un backup di staging, come in `RESTORE-STAGING.md` (vale anche come prova del PITR di S6) | Si perde quello che lo staging ha scritto dopo il backup |
@@ -536,8 +536,7 @@ La finestra si fissa quando il totale fino al go, con un margine del 50%, sta pr
 Trovate scrivendo il runbook, da chiudere prima della prova:
 
 - **Un job in pausa e `run`.** [[chore/migrazione-gcp]] (staging di esiti-richiami-stati) e `setup-staging.sh` dicono di lanciare `convert-contact-states` a mano restando in pausa; la nota del 2026-10-19 dice che un job in pausa non si lancia. Il runbook usa `resume`, `run`, `pause`, che funziona in entrambi i casi.
-- **La sola lettura di Supabase.** Il piano cita `ALTER DATABASE`; la verifica della copia confronta le impostazioni del database, quindi direbbe "Diverso". Il runbook usa `ALTER ROLE`.
-- **La verifica e il dump.** `runCopyCheck.ts` accetta solo sviluppo come sorgente, e `copy-dev-to-staging.mjs` cancella il dump, mentre il piano vuole il dump finale archiviato.
+- **La sola lettura di Supabase.** Il piano cita `ALTER DATABASE`; la verifica della copia confronta le impostazioni del database, quindi direbbe "Diverso". Il runbook e `supabase-prod-readonly.ts` (M15) usano `ALTER ROLE`. Resta da provare su Supabase di sviluppo (F3 e R2 della prova su staging).
 - **Next su staging.** Il criterio di S6 "nei log di Vercel non ci sono più query al DB" non si osserva più su staging, che dal 2026-10-28 ha solo l'app React.
 - **`setup-staging.sh` come ricetta della prod.** Lo staging è nato da undici script, non da uno. `setup-staging.sh` non si rilancia (si ferma alla prima risorsa che c'è già, come dice il suo commento) e ha l'URL dello staging e i file in `/tmp` scritti dentro; il commento cita `create-staging-db.mjs`, che è `create-staging-db-user.mjs`. La prod non lo copia: ha gli script M1–M9, e `setup-prod.sh` si rilancia e legge l'URL dal servizio.
 
@@ -547,3 +546,5 @@ Chiuse il 2026-12-10:
 - **Le variabili richieste dal backend in prod.** Risolte con la #169 e la #166 (nota di "Cosa manca").
 - **`build.sh` e il provider WIF.** `build.sh` prende il repository come argomento (M11), e la prod ha un pool WIF suo che accetta solo `refs/heads/main` (M8).
 - **Sentry.** La prova con un errore forzato ha la sua rotta, `/internal/sentry-check` (M16, F9).
+- **La verifica e il dump** ([PR #170](https://github.com/omardeangelis/mito-micro-services/pull/170)). `runCopyCheck.ts` accetta anche la prod come sorgente (`db:copy-check:prod`, M14), e `copy-supabase-to-prod.ts` (M13) archivia il dump e cancella la copia locale solo quando l'oggetto archiviato ha il suo md5.
+- **Lo scenario di S5** (#170). Il piano voleva un'istanza temporanea e un bucket di passaggio fra le risorse di prod. Finché la prod è su Supabase non c'è una risorsa GCP di prod dove clonarla: `copy-prod-to-staging.ts` tiene i dati grezzi solo sul Mac di Leonardo, in un Postgres 15 usa e getta, e sullo staging arriva solo la copia sanitizzata ([[chore/migrazione-gcp]], S5).

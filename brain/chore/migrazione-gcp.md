@@ -155,7 +155,7 @@ Dal 2026-10-27 la prod passa tutta insieme, in una sola finestra serale (R10 di 
 **Prima della finestra:**
 - il redirect Azure di prod per better-auth e la query di controllo degli account sul database di prod (G3 di [[specs/crm/auth-better-auth/PLAN]]);
 - le variabili del servizio Cloud Run di prod e del progetto Vercel di prod. **Un solo progetto Vercel** (decisione del 2026-12-10), `mito-micro-services`, che ha il dominio `crm.dbmito.it`: la prod pubblica solo l'app React, e nessuna deployment di Next. Le variabili di better-auth vanno solo sul servizio Cloud Run: `BETTER_AUTH_SECRET`, un secret nuovo per la prod (almeno 32 caratteri, `PROD_BETTER_AUTH_SECRET` da `login-prod.sh`), e `BETTER_AUTH_URL`, il dominio di prod (`deploy-prod.sh`). L'app React legge solo `BACKEND_ORIGIN` e `VITE_SENTRY_DSN`, dall'environment GitHub `production`; il progetto Vercel non riceve variabili. `AUTH_TEST_LOGIN` in prod non si imposta: con `true` accende il login di prova via email (OQ6 di [[specs/crm/auth-better-auth/SPEC]]);
-- il runbook della finestra con i comandi, provato su staging con i tempi (checklist di S6): scritto il 2026-12-10, [[chore/runbook-finestra-prod]]. Gli script di prod che elenca in "Cosa manca prima della prova" sono in `dev` dal 2026-12-10 ([PR #167](https://github.com/omardeangelis/mito-micro-services/pull/167), [#168](https://github.com/omardeangelis/mito-micro-services/pull/168), [#169](https://github.com/omardeangelis/mito-micro-services/pull/169)), tranne quelli della copia e della sola lettura di Supabase (M13–M15). Resta la prova su staging;
+- il runbook della finestra con i comandi, provato su staging con i tempi (checklist di S6): scritto il 2026-12-10, [[chore/runbook-finestra-prod]]. Gli script di prod che elenca in "Cosa manca prima della prova" (M1–M16) sono tutti in `dev` dal 2026-12-10 ([PR #167](https://github.com/omardeangelis/mito-micro-services/pull/167), [#168](https://github.com/omardeangelis/mito-micro-services/pull/168), [#169](https://github.com/omardeangelis/mito-micro-services/pull/169), [#170](https://github.com/omardeangelis/mito-micro-services/pull/170)). Resta la prova su staging;
 - **l'avviso a Rosario** (OQ5 di [[specs/crm/esiti-richiami-stati/SPEC]]), da parte di Omar: con la spec esiti-richiami-stati le chiamate dell'export e i tassi di risposta e di appuntamento **salgono**, perché ogni «Registra chiamata» è una chiamata. Esempio da dargli: due «Non risponde» di fila oggi sono una chiamata, da ora sono due; e i tassi senza chiamate non si mostrano più come 0%. Il confronto con i mesi scorsi va fatto tenendone conto;
 - **il conteggio delle chiamate senza operatore** (MINOR v8 di [[specs/crm/esiti-richiami-stati/REPORT]]), sulla copia dei dati di produzione (S5): le righe del registro con un operatore nullo o cancellato si vedono nello Storico ma non contano nell'export e in Analisi. Se sono zero il rilievo si chiude, altrimenti Omar decide prima del rilascio:
 
@@ -216,18 +216,54 @@ Le dismissioni arrivano 2–4 settimane dopo.
 
 ## Copia prod → staging (S5)
 
-- **In ogni copia, senza eccezioni:** svuotare `session` e `verificationToken`, azzerare `access_token`, `refresh_token` e `id_token` di `account`. Sono credenziali.
-- **Dati dei clienti:** pseudonimizzazione deterministica (nomi, codici fiscali, telefoni, email, indirizzi, testo libero). Restano identici volumi, importi, stati, date, ID. Serve l'ok del committente. **Deciso il 2026-12-10 da Leonardo: la copia nello staging è pseudonimizzata.**
-- **La prova del committente su staging:** entra con Microsoft (Azure) e con il link via email, come oggi (lo staging ha il login di prova, `AUTH_TEST_LOGIN=true`). Dopo la copia gli utenti della prod esistono nel database dello staging, quindi `AUTH_ALLOWED_EMAILS` non li blocca: la lista serve solo a chi non c'è.
-- **I dati grezzi non escono dalle risorse di prod:**
-  1. clone in un'istanza temporanea che solo il service account di prod e Leonardo possono leggere;
-  2. sanitizzazione con SQL versionato;
-  3. verifica: conteggi uguali, nessun valore personale rimasto (confronto per hash), tabelle di auth vuote;
-  4. export in un bucket di passaggio che solo lo staging può leggere;
-  5. import nello staging in un DB nuovo e scambio con il vecchio;
-  6. migrazioni di `dev` non ancora in prod;
-  7. smoke test ed esito su Slack.
-- Si lancia solo a mano. L'app non contatta i clienti (l'unico invio verso l'esterno è l'email di login), quindi lo staging con questi dati non raggiunge nessuno.
+Lo script è `apps/api/gcp/copy-prod-to-staging.ts` ([PR #170](https://github.com/omardeangelis/mito-micro-services/pull/170), sanitizzazione v3):
+
+```sh
+pnpm exec tsx apps/api/gcp/copy-prod-to-staging.ts                 # la copia, pseudonimizzata
+pnpm exec tsx apps/api/gcp/copy-prod-to-staging.ts --print-sql     # solo l'SQL della sanitizzazione, senza connettersi
+pnpm exec tsx apps/api/gcp/copy-prod-to-staging.ts --rollback      # lo staging di nuovo sul database di prima
+```
+
+`--keep-customer-data` lascia i dati reali dei clienti (le credenziali vanno comunque): solo con l'ok del committente.
+
+- **Chi e dove:** solo Leonardo, a mano, dalla radice di un checkout pulito di `origin/dev` (lo script controlla che le migrazioni siano quelle di `origin/dev`), con Docker acceso, `gcloud` autenticato e `cloud-sql-proxy`, lontano dagli orari dei cron dello staging. Legge la prod solo da `.env.prod.local`, e si ferma se esiste `.env.production.local`.
+- **I dati grezzi restano sul Mac.** Finché la prod è su Supabase non c'è una risorsa GCP di prod dove clonarla, e l'istanza dello staging la leggono il suo service account, il suo deployer e i suoi backup (PITR compreso). I dati grezzi stanno in due posti, tutti e due tolti dallo script, anche con Ctrl-C: il dump, un file con permessi 600 in una cartella temporanea, cancellato appena restaurato; un Postgres 15 avviato per questo giro su 127.0.0.1, con una password casuale, i cui dati sono un volume anonimo che `docker rm --volumes` cancella. Sullo staging arriva solo la copia sanitizzata.
+- **I passi:**
+  1. i controlli (env, migrazioni di `origin/dev`, comandi);
+  2. il `TimeZone` del database di Supabase, che il dump non porta;
+  3. `pg_dump` 15 di `public` e `drizzle` dall'host diretto della prod, restore nel container;
+  4. le migrazioni di `dev` che la prod non ha, con `applyMigrations` (il codice del job delle migrazioni), **prima** della sanitizzazione: sugli `id_token` veri, così `20261026174632_auth_data` collega gli account Azure a better-auth come farà nella finestra. Lo script stampa quante e in quanto tempo: è il tempo vero delle migrazioni sui dati di prod;
+  5. la sanitizzazione (`apps/api/gcp/lib/sanitize.ts`, versionata) e le sue verifiche: righe uguali alla sorgente (le tabelle svuotate vuote), nessuna credenziale rimasta, nessun valore personale uguale al suo originale (per hash). Un errore ferma tutto qui, e lo staging non cambia;
+  6. `pg_dump` della copia sanitizzata → un database nuovo dell'istanza di staging, `mito_s5_<stamp>`, con lo stesso `TimeZone` → `ANALYZE` → deve essere identico alla copia sanitizzata (l'impronta di `db:copy-check`). Il container si cancella;
+  7. lo scambio: `mito` diventa `mito_prev_<stamp>`, la copia diventa `mito`. Il backend perde le connessioni per un momento e si ricollega;
+  8. il job `mito-crm-staging-migrate`, che applica quello che l'immagine deployata ha oltre `origin/dev`, di solito niente;
+  9. il conteggio delle chiamate senza operatore (MINOR v8 di [[specs/crm/esiti-richiami-stati/REPORT]], fase P).
+- **Dopo lo script, a mano:**
+  - la conversione degli stati, come al passo F8 del runbook ([[chore/runbook-finestra-prod]]): i dati di prod hanno ancora gli stati vecchi. Vale come prova di F8 sui dati veri:
+
+    ```sh
+    J=mito-crm-staging-convert-contact-states
+    gcloud scheduler jobs resume $J --project=mito-crm --location=europe-west3
+    gcloud scheduler jobs run $J --project=mito-crm --location=europe-west3
+    gcloud scheduler jobs pause $J --project=mito-crm --location=europe-west3
+    ```
+
+    I conteggi arrivano su `#mito-cron-staging` e in `cron_run.counters`; nessun `ConversionLeft`;
+  - lo smoke test su `https://staging-crm.dbmito.it` e l'esito su Slack;
+  - quando lo staging sulla copia va bene, `DROP DATABASE "mito_prev_<stamp>";` via Auth Proxy, come `mito_app` (lo script stampa il nome).
+- **Lo scambio interrotto.** Se una sessione di un altro ruolo tiene `mito`, lo scambio riprova per circa 60 s, poi si ferma lasciando `mito` aperto. Un Ctrl-C durante lo scambio lo ferma alla sua istruzione successiva, aspetta che si assesti (fino a 20 s), poi riapre `mito` (o lo rimette al suo posto) e dice dove si era fermato; dopo un Ctrl-C il job delle migrazioni non parte. Se non riesce a riaprire `mito`, stampa il comando da dare come `mito_app`: `ALTER DATABASE "mito" CONNECTION LIMIT -1`.
+- **Sempre, anche con `--keep-customer-data` (le credenziali):** svuotate `session`, `verificationToken`, `auth_session` e `auth_verification`; a `NULL` i token di `account` (e il suo `session_state`) e di `auth_account` (e la sua `password`).
+- **Dati dei clienti:** pseudonimi con una chiave casuale di ogni copia, mai salvata: lo stesso valore ha lo stesso pseudonimo dentro una copia, e ogni copia ha pseudonimi diversi. Restano identici volumi, importi, stati, le altre date e gli ID del CRM. **Deciso il 2026-12-10 da Leonardo: la copia nello staging è pseudonimizzata.**
+  - `customers`: `name`, `surname` (senza spazi ai lati), `fullname`, `fiscal_code`, `vat_code`, `email` (`cliente.<hex>@example.com`), `phone_number` (`000` e 7 cifre), `address`; `birthday_date` lo stesso anno e un altro giorno (`age` non cambia);
+  - gli identificativi della finanziaria, `customers.temp_id` (NDG) e `practices.pratica_id`: un valore estratto con la chiave, della stessa forma carattere per carattere (cifra per cifra, maiuscola per maiuscola, minuscola per minuscola; il resto, accentate comprese, resta). Una tabella di corrispondenza della copia li tiene unici e mai uguali a un valore originale, e si cancella nella stessa transazione. `customers_to_pratiche.pratica_id` segue; `unique_hash` si ricalcola come fa l'import (md5 del `temp_id` nuovo e dell'id) dove era quello dell'import;
+  - `messages.content` e `alert.message` diventano "Testo pseudonimizzato <hash8>";
+  - `import_upload` e `import_upload_part` si svuotano;
+  - lo staff (`user`, `operator`) resta com'è, con nomi ed email veri, per entrare.
+
+  Ogni colonna di `public` è classificata in `sanitize.ts`: una colonna non classificata, o un identificativo senza uno pseudonimo possibile, ferma la copia.
+- **La prova del committente su staging:** entra con Microsoft (Azure) e con il link via email, come oggi (lo staging ha il login di prova, `AUTH_TEST_LOGIN=true`). Dopo la copia gli utenti della prod esistono nel database dello staging, quindi `AUTH_ALLOWED_EMAILS` non li blocca: la lista serve solo a chi non c'è. Prima il committente deve poter aprire lo staging (Attività manuali).
+- **Rispetto al piano di prima** (istanza temporanea fra le risorse di prod, bucket di passaggio): sostituito dal container sul Mac finché la prod è su Supabase. Restano i principi: sanitizzazione versionata, verifica prima di toccare lo staging, un database nuovo e lo scambio, le migrazioni di `dev`.
+- L'app non contatta i clienti (l'unico invio verso l'esterno è l'email di login), quindi lo staging con questi dati non raggiunge nessuno.
 
 ## Go/no-go dello staging (S6)
 
@@ -247,6 +283,7 @@ Le dismissioni arrivano 2–4 settimane dopo.
 - [ ] **Vercel:** `BACKEND_URL` nel solo progetto di staging, per accendere la rewrite (B2).
 - [ ] **Slack:** webhook per `#mito-cron-staging` e `#mito-cron-prod`.
 - [ ] **Committente:** ok sulla copia pseudonimizzata della prod nello staging (pseudonimizzata per scelta di Leonardo, 2026-12-10).
+- [ ] **Leonardo, prima della prova del committente:** l'accesso allo staging. Oggi `https://staging-crm.dbmito.it` risponde 302 verso `vercel.com/sso-api`: la Deployment Protection di Vercel è accesa su "All Deployments" ([[chore/staging-vercel]]). Va spenta per il dominio di produzione del progetto di staging, o ristretta alle deployment di preview. Il passo "Check the staging project" di `deploy-staging.yaml` vuole "All Deployments" e altrimenti ferma il deploy: va cambiato insieme, con una PR. Poi il controllo che `https://staging-crm.dbmito.it/api/auth/callback/microsoft` sia un redirect URI dell'app Azure usata dallo staging.
 - [ ] **Committente, dopo S5:** la prova sullo staging, con il login Microsoft (Azure) e con il link via email, come oggi. Con gli utenti copiati dalla prod `AUTH_ALLOWED_EMAILS` non lo blocca.
 - [ ] **Omar:** condividere questo piano e le regole per il codice nuovo.
 - [ ] **Prod:** ogni lettura o dump della prod lo fa o lo autorizza Leonardo, ogni volta.
@@ -330,6 +367,6 @@ Le dismissioni arrivano 2–4 settimane dopo.
     - rollback: `deploy-staging.sh` della revisione precedente (`gcloud run services update-traffic --to-revisions=<revisione>=100`).
 - 2026-12-10, la prod:
   - la PR D di better-auth ([PR #166](https://github.com/omardeangelis/mito-micro-services/pull/166)) è in `dev`, unita prima di G2 per decisione di Leonardo: G2 si fa sullo staging finale. Da lì NextAuth non c'è più, e nessuno script di `apps/api/gcp/` passa `NEXTAUTH_*`;
-  - gli script di prod di [[chore/runbook-finestra-prod]] sono in `dev`: le risorse (M1–M7, [PR #167](https://github.com/omardeangelis/mito-micro-services/pull/167)), il deploy da GitHub Actions con `deploy-production.yaml` (M8, M9, M11, M12, [PR #168](https://github.com/omardeangelis/mito-micro-services/pull/168)), `deploy-prod.sh` e `/internal/sentry-check` (M10, M16, [PR #169](https://github.com/omardeangelis/mito-micro-services/pull/169)). Mancano la copia e la sola lettura di Supabase (M13–M15). Il deploy di prod è GitHub Actions con Workload Identity Federation, come quello dello staging: un pool suo, `github-prod`, che accetta solo `refs/heads/main`;
+  - gli script di prod di [[chore/runbook-finestra-prod]] sono in `dev`: le risorse (M1–M7, [PR #167](https://github.com/omardeangelis/mito-micro-services/pull/167)), il deploy da GitHub Actions con `deploy-production.yaml` (M8, M9, M11, M12, [PR #168](https://github.com/omardeangelis/mito-micro-services/pull/168)), `deploy-prod.sh` e `/internal/sentry-check` (M10, M16, [PR #169](https://github.com/omardeangelis/mito-micro-services/pull/169)). La copia e la sola lettura di Supabase (M13–M15) e la copia prod → staging (S5) sono arrivate con la [PR #170](https://github.com/omardeangelis/mito-micro-services/pull/170). Il deploy di prod è GitHub Actions con Workload Identity Federation, come quello dello staging: un pool suo, `github-prod`, che accetta solo `refs/heads/main`;
   - deciso un solo progetto Vercel di prod, con la sola app React: il rollback prima del go promuove la deployment di Next di oggi, dopo il go si corregge in avanti (fase P, "Rollback");
   - S5: la copia nello staging è pseudonimizzata (scelta di Leonardo); il committente prova lo staging con Microsoft e con il link via email (sezione "Copia prod → staging").
