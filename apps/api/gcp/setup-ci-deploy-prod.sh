@@ -124,14 +124,16 @@ gcloud iam service-accounts add-iam-policy-binding $DEPLOYER --project=$P \
 gcloud artifacts repositories create mito-crm-prod --project=$P \
   --location=$R --repository-format=docker \
   --description="Images of mito-crm-prod, pushed by the deploy workflow"
-cat > /tmp/mito-prod-cleanup.json <<'POLICY'
+CLEANUP=$(mktemp)
+trap 'rm -f "$CLEANUP"' EXIT
+cat > "$CLEANUP" <<'POLICY'
 [
   {"name": "keep-last-20", "action": {"type": "Keep"}, "mostRecentVersions": {"keepCount": 20}},
   {"name": "delete-old", "action": {"type": "Delete"}, "condition": {"olderThan": "90d"}}
 ]
 POLICY
 gcloud artifacts repositories set-cleanup-policies mito-crm-prod \
-  --project=$P --location=$R --policy=/tmp/mito-prod-cleanup.json --no-dry-run
+  --project=$P --location=$R --policy="$CLEANUP" --no-dry-run
 gcloud artifacts repositories add-iam-policy-binding mito-crm-prod \
   --project=$P --location=$R --member=serviceAccount:$DEPLOYER \
   --role=roles/artifactregistry.writer --condition=None >/dev/null

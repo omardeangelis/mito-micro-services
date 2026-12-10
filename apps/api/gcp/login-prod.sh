@@ -1,7 +1,7 @@
 #!/bin/sh
 # Il login del backend mito-crm-prod (M4), sul modello di login-staging.sh:
-# l'app Azure di prod e BETTER_AUTH_SECRET (nuovo, almeno 32 caratteri; lo
-# stesso valore va nelle variabili Vercel di prod, P10 del runbook). In prod
+# l'app Azure di prod e BETTER_AUTH_SECRET (nuovo, almeno 32 caratteri; va
+# solo sul servizio Cloud Run, la prod non ha un'app Next su Vercel). In prod
 # il login e' solo Azure: SendGrid si chiede solo con --sendgrid. Una volta,
 # prima del primo deploy che li passa, e di nuovo per sostituire un valore:
 #   sh apps/api/gcp/login-prod.sh [--sendgrid]
