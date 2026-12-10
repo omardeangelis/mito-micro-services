@@ -3,7 +3,7 @@ domain: platform
 title: Backend, DB, storage e cron su GCP
 type: piano
 status: in_progress
-last_updated: 2026-10-30
+last_updated: 2026-12-10
 ---
 
 # Backend, DB, storage e cron su GCP
@@ -150,12 +150,12 @@ gcloud scheduler jobs run mito-crm-staging-convert-contact-states --project=mito
 
 ### Fase P — prod
 
-Dal 2026-10-27 la prod passa tutta insieme, in una sola finestra serale (R10 di [[chore/roadmap-nuovo-stack]]). Fino ad allora questo piano la accendeva un passo per notte: tRPC, REST, auth, storage, cron, DB.
+Dal 2026-10-27 la prod passa tutta insieme, in una sola finestra serale (R10 di [[chore/roadmap-nuovo-stack]]). Fino ad allora questo piano la accendeva un passo per notte: tRPC, REST, auth, storage, cron, DB. I comandi, passo per passo, sono nel runbook [[chore/runbook-finestra-prod]].
 
 **Prima della finestra:**
 - il redirect Azure di prod per better-auth e la query di controllo degli account sul database di prod (G3 di [[specs/crm/auth-better-auth/PLAN]]);
 - le variabili del servizio Cloud Run di prod e dei progetti Vercel di prod: quello dell'app React e quello dell'app Next. Quelle di better-auth vanno sul servizio Cloud Run e sul progetto dell'app Next, con gli stessi valori: `BETTER_AUTH_SECRET`, un secret nuovo per la prod (almeno 32 caratteri), e `BETTER_AUTH_URL`, il dominio di prod. `AUTH_TEST_LOGIN` in prod non si imposta: con `true` accende il login di prova via email (OQ6 di [[specs/crm/auth-better-auth/SPEC]]);
-- il runbook della finestra con i comandi, provato su staging con i tempi (checklist di S6);
+- il runbook della finestra con i comandi, provato su staging con i tempi (checklist di S6): scritto il 2026-12-10, [[chore/runbook-finestra-prod]]. Resta la prova su staging, e prima gli script di prod che elenca in "Cosa manca prima della prova";
 - **l'avviso a Rosario** (OQ5 di [[specs/crm/esiti-richiami-stati/SPEC]]), da parte di Omar: con la spec esiti-richiami-stati le chiamate dell'export e i tassi di risposta e di appuntamento **salgono**, perché ogni «Registra chiamata» è una chiamata. Esempio da dargli: due «Non risponde» di fila oggi sono una chiamata, da ora sono due; e i tassi senza chiamate non si mostrano più come 0%. Il confronto con i mesi scorsi va fatto tenendone conto;
 - **il conteggio delle chiamate senza operatore** (MINOR v8 di [[specs/crm/esiti-richiami-stati/REPORT]]), sulla copia dei dati di produzione (S5): le righe del registro con un operatore nullo o cancellato si vedono nello Storico ma non contano nell'export e in Analisi. Se sono zero il rilievo si chiude, altrimenti Omar decide prima del rilascio:
 
