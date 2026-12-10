@@ -32,6 +32,17 @@ const compares: Record<TeamOrder, Compare> = {
   nome: byName,
 }
 
+/**
+ * The name of a person, «Senza nome» without one, as the Team of the settings
+ * says it: the operator of a new user has no name until it is given one, and
+ * the server joins the two missing parts into ""
+ */
+export const personName = (name: string) => name.trim() || "Senza nome"
+
+/** The first word of the name, for «<nome proprio> non ha…»; «Senza nome» without one */
+export const firstName = (name: string) =>
+  name.trim().split(/\s+/)[0] || "Senza nome"
+
 /** The members in `order`; the same order in the two groups (AC27) */
 export const sortMembers = (
   members: readonly TeamMember[],

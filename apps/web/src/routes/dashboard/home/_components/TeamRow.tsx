@@ -7,7 +7,13 @@ import { TableCell, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
 import { type TeamMember } from "@mito/contract/home"
 import { formatNumber } from "../../import/wave/_lib/text"
-import { lastCallText, overdueText, rateText, toCallNote } from "../_lib/team"
+import {
+  lastCallText,
+  overdueText,
+  personName,
+  rateText,
+  toCallNote,
+} from "../_lib/team"
 import { toneClass } from "../_lib/tone"
 
 /** A number with a line of small text under it */
@@ -74,7 +80,8 @@ export function TeamRow({
   open: boolean
   onToggle: () => void
 }) {
-  const { name, calls, appointments, overdue, toCall } = member
+  const { calls, appointments, overdue, toCall } = member
+  const name = personName(member.name)
   const lastCall = lastCallText(member, now, today)
   const note = toCallNote(member)
   const detailId = `person-${member.operatorId}`
