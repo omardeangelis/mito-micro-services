@@ -7,7 +7,7 @@ import { practices } from "@mito/db/schema/pratiche"
 import { task } from "@mito/db/schema/task"
 import { taskEventLog } from "@mito/db/schema/taskEventLog"
 import { authSessions } from "@mito/db/schema/auth"
-import { sessions, users } from "@mito/db/schema/users"
+import { users } from "@mito/db/schema/users"
 import {
   type Db,
   type DbClient,
@@ -290,10 +290,6 @@ export const deactivateOperator = ({
         client
           .delete(authSessions)
           .where(eq(authSessions.userId, leaving.userId))
-      )
-      // NextAuth's, until PR D of spec auth-better-auth drops it
-      yield* query((client) =>
-        client.delete(sessions).where(eq(sessions.userId, leaving.userId))
       )
 
       return {

@@ -5,10 +5,8 @@
 // `pnpm api:dev`) and never prints a value: each one goes to gcloud on stdin.
 // It stops before writing anything if a variable is missing, or if a value is
 // the same as in .env or .env.prod.local, which hold production values.
-// NEXTAUTH_SECRET is generated: the backend reads database sessions and
-// doesn't use it until B4.
+// better-auth's secret is saved by login-staging.sh.
 import { spawnSync } from "node:child_process"
-import { randomBytes } from "node:crypto"
 import { existsSync, readFileSync } from "node:fs"
 import { parseEnv } from "node:util"
 
@@ -46,7 +44,6 @@ if (problems.length) {
 }
 
 const values = Object.fromEntries(FROM_FILE.map((name) => [name, dev[name]]))
-values.NEXTAUTH_SECRET = randomBytes(32).toString("base64")
 
 for (const [name, value] of Object.entries(values)) {
   const secret = `STAGING_${name}`

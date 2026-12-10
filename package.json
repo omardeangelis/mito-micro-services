@@ -55,7 +55,6 @@
     "lint": "eslint --fix ."
   },
   "dependencies": {
-    "@auth/drizzle-adapter": "^0.9.0",
     "@google-cloud/storage": "^7.22.0",
     "@headlessui/react": "^2.2.10",
     "@headlessui/tailwindcss": "^0.2.2",
@@ -114,7 +113,6 @@
     "lucide-react": "^0.436.0",
     "nanoid": "^5.1.16",
     "next": "^14.2.35",
-    "next-auth": "^4.24.15",
     "nodemailer": "^7.0.13",
     "papaparse": "^5.7.0",
     "pg": "^8.23.1",
