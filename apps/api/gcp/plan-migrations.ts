@@ -9,9 +9,10 @@ import {
 } from "./lib/pendingMigrations"
 import { postToSlack } from "./lib/slack"
 
-// The Plan job of deploy-staging.yaml: lists the migrations this deploy brings
-// to staging, against the commit staging runs (DEPLOYED_SHA, the label
-// deployed-sha of the service, which deploy-staging.sh sets). It writes them
+// The Plan job of deploy-staging.yaml and deploy-production.yaml: lists the
+// migrations this deploy brings to DEPLOY_ENVIRONMENT, against the commit it
+// runs (DEPLOYED_SHA, the label deployed-sha of the service, which
+// deploy-staging.sh and deploy-prod.sh set). It writes them
 // with their SQL in the summary of the run, for whoever approves, sets the
 // output `pending`, and tells Slack when the deploy waits for an approval.
 // Needs the whole history of the checkout (fetch-depth: 0)
@@ -43,7 +44,11 @@ const pending = pendingMigrations(journalAt(deployedSha), current, (tag) =>
   readFileSync(path.join(FOLDER, `${tag}.sql`), "utf8")
 )
 
-const summary = pendingSummary(pending, deployedSha)
+const summary = pendingSummary(
+  pending,
+  deployedSha,
+  env.DEPLOY_ENVIRONMENT || "staging"
+)
 console.log(summary)
 if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, summary)
 if (env.GITHUB_OUTPUT)

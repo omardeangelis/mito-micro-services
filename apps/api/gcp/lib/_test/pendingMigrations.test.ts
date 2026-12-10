@@ -61,4 +61,16 @@ describe("pendingSummary", () => {
   it("says nothing waits when there is no migration", () => {
     expect(pendingSummary([], "fcfdcfe")).toContain("Nessuna migrazione nuova")
   })
+
+  it("names the environment the deploy goes to", () => {
+    expect(pendingSummary([], "fcfdcfe")).toContain(
+      "rispetto al commit su staging `fcfdcfe`"
+    )
+    expect(pendingSummary([], "fcfdcfe", "prod")).toContain(
+      "rispetto al commit su prod `fcfdcfe`"
+    )
+    expect(pendingSummary([], "", "prod")).toContain(
+      "nessun deploy registrato su prod"
+    )
+  })
 })
