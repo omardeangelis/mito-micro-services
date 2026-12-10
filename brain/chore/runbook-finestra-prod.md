@@ -117,6 +117,7 @@ Tutti spuntati prima di fissare la data.
 - [ ] Budget alert sul progetto `mito-crm`.
 - [ ] Il rate limit di better-auth dietro la rewrite di Vercel e Cloud Run verificato su staging (TD14 di [[chore/roadmap-nuovo-stack]]).
 - [ ] La copia della prod nello staging (S5 di [[chore/migrazione-gcp]]) e la prova del committente sullo staging. Prima della prova il committente deve poter aprire `https://staging-crm.dbmito.it`, che oggi risponde 302 verso `vercel.com/sso-api`: la Deployment Protection di Vercel è accesa su "All Deployments" ([[chore/staging-vercel]]). Leonardo la spegne per il dominio di produzione del progetto di staging, o la restringe alle deployment di preview. Il passo "Check the staging project" di `deploy-staging.yaml` vuole "All Deployments" e altrimenti ferma il deploy: va cambiato insieme, con una PR. Leonardo controlla anche che `https://staging-crm.dbmito.it/api/auth/callback/microsoft` sia un redirect URI dell'app Azure dello staging.
+- [ ] Il collaudo dei dati veri su staging, prima della prova del committente: lo sweep delle home prima e dopo `convert-contact-states`, il controllo dell'import non-wave e le decisioni aperte (sezione "Collaudo dei dati veri su staging" di [[chore/migrazione-gcp]]).
 
 ## T-7: preparazione
 

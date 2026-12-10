@@ -265,6 +265,75 @@ pnpm exec tsx apps/api/gcp/copy-prod-to-staging.ts --rollback      # lo staging 
 - **Rispetto al piano di prima** (istanza temporanea fra le risorse di prod, bucket di passaggio): sostituito dal container sul Mac finché la prod è su Supabase. Restano i principi: sanitizzazione versionata, verifica prima di toccare lo staging, un database nuovo e lo scambio, le migrazioni di `dev`.
 - L'app non contatta i clienti (l'unico invio verso l'esterno è l'email di login), quindi lo staging con questi dati non raggiunge nessuno.
 
+## Collaudo dei dati veri su staging (prima della prova del cliente)
+
+Due controlli chiesti da Omar, da fare dopo S5 e prima che il committente provi lo staging (Attività manuali). Si lanciano dal Mac, in un checkout di `origin/dev`, con il database dello staging raggiunto via Auth Proxy su `127.0.0.1`: entrambi gli script rifiutano un host diverso da `localhost` o `127.0.0.1` (`@mito/db/localDsn`), non leggono file `.env` né `NODE_ENV` e aprono la sessione con `default_transaction_read_only`. Il proxy, per tutti e due:
+
+```sh
+cloud-sql-proxy --gcloud-auth --address 127.0.0.1 --port 54330 mito-crm:europe-west3:mito-crm-staging &
+# … i comandi sotto …
+kill %1
+```
+
+### La home sui dati veri (PR #172)
+
+Lo sweep delle home (`apps/api/gcp/home-sweep.ts`, spec home-admin e home-operatore) si lancia due volte: subito dopo la copia, sugli stati vecchi della prod, e dopo `convert-contact-states` (sezione S5, "Dopo lo script, a mano").
+
+```sh
+PGPASSWORD="$(gcloud secrets versions access latest --secret=STAGING_CLOUDSQL_MITO_APP_PASSWORD --project=mito-crm)" \
+  pnpm exec tsx apps/api/gcp/home-sweep.ts postgres://mito_app@127.0.0.1:54330/mito --days 30
+```
+
+- **Cosa fa:** per ogni persona del team e per la vista dell'admin, alle 19:00 di Roma di ognuno degli ultimi N giorni e adesso, chiama i servizi di `GET /api/v1/home/*`, poi la pagina di ogni Wave completata. Solo letture: la sessione è in sola lettura, lo script lo verifica prima di partire e ogni lettura è in una transazione `READ ONLY`.
+- **Opzioni:** `--days` (14 di default, oggi compreso), `--timeout-ms` (30000), `--slowest` (15 letture più lente).
+- **Il report:**
+  - `ERRORI`: le letture fallite, con i loro input (un `DbError` 57014 è lo `statement_timeout`);
+  - `VALORI IMPOSSIBILI`: NaN, negativi, date fuori dal 2000–2100, tassi fuori da 0–100%, totali che non tornano;
+  - `Dati da guardare`: non sono errori, spiegano cosa vedrà il cliente (utenti senza riga `operator`, persone senza nome, contatti con stati vecchi, richiami con l'anno scritto male, richiami scaduti, Wave senza scadenza);
+  - le letture più lente, e per ogni lettura mediana, p95, massimo e risposta più grande: da guardare oltre ~2 s o ~1 MB.
+- **Esito:** l'ultima riga è `ESITO: OK` (exit 0) o `ESITO: PROBLEMI` (exit 1, almeno un errore o un valore impossibile). Prima della conversione gli stati vecchi in `Dati da guardare` sono attesi; dopo, devono essere 0.
+- La PR ha già corretto le due cose che lo sweep ha trovato sui dati veri: le scadenze dei richiami con un anno prima del 1893 davano 500 su "Richiami da fare" e sul dettaglio giornaliero, e le persone senza nome nella home ora si chiamano «Senza nome».
+
+### L'import non-wave sui dati veri (PR #173)
+
+Il formato Standard ("pratiche erogate": colonne `PRATICA`, `CLIENTE`, `CODICE_FISCALE_CLI`, …) passa dalla stessa pipeline della Wave (anteprima, upload, Cloud Tasks, `applyImport` in una transazione) e scrive pratiche con `is_wave = false`, clienti con `source = 'internal'` e il ruolo Intestatario. La PR ha corretto i valori che scriveva sbagliati (numeri lunghi in notazione esponenziale, giorno e mese scambiati nei formati Excel non di default, anni a 2 cifre, codice fiscale minuscolo o con spazi salvato come P.IVA, spazi intorno a pratica e codice cliente, zeri iniziali del CAP, importi scritti all'italiana, `SITUAZIONE` con maiuscole o spazi, `PRODOTTO` vuoto che sovrascriveva con "01"). Il controllo su staging confronta un import finito con il suo file: `pnpm import:check` (`src/server/db/scripts/runImportCheck.ts`) rilegge il file come l'ha letto l'import e cerca nel database ogni scrittura del piano, in una transazione `repeatable read read only`. Stampa solo numeri di riga, ID pratica e id cliente, mai nomi o codici fiscali.
+
+1. **Il file di prova: decisione aperta.** Con la sanitizzazione v3 anche `temp_id` e `pratica_id` dello staging sono pseudonimi, quindi un file reale (anche pseudonimizzato) non riconosce più nessun cliente: le sue righe finirebbero scartate come conflitti e porterebbe dati veri sullo staging. Le due strade:
+   - (a) un file costruito dai dati dello staging: un export nel formato Standard, con alcuni valori cambiati (prova gli aggiornamenti) e righe nuove (prova gli inserimenti);
+   - (b) una copia S5 con `--keep-customer-data`, solo con l'ok del committente.
+2. Nella pagina Import dello staging: caricare il file, annotare i numeri dell'anteprima, scaricare il report degli errori.
+3. Confermare. Nello storico i numeri devono essere quelli dell'anteprima (AC23 di [[specs/crm/import-pratiche/SPEC]]); annotare l'id dell'import.
+4. Subito, prima di un altro import o dei cron della notte, che cambierebbero i dati confrontati: il proxy, come sopra.
+5. Il controllo:
+
+   ```sh
+   PGPASSWORD="$(gcloud secrets versions access latest --secret=STAGING_CLOUDSQL_MITO_APP_PASSWORD --project=mito-crm)" \
+     pnpm import:check <file.xlsx> <id dell'import> postgres://mito_app@127.0.0.1:54330/mito
+   ```
+
+   Si ferma se l'import non esiste, se il file non si legge o se il suo formato non è quello dell'import; avvisa se il nome del file è diverso.
+6. La lettura: `Esito: nessuna differenza fra il file e il database` è OK; ogni riga `ERRORE:` è una differenza (exit 1); le righe `Attenzione:` sono casi da guardare a mano.
+
+### Decisioni aperte prima della prova del cliente
+
+Dalla home (PR #172):
+
+- [ ] I richiami con l'anno scritto male: correggerne i dati prima del go-live (lo sweep li conta in `Dati da guardare`).
+- [ ] Gli utenti ADMIN o OPERATORE senza riga `operator`: senza, ogni lettura della home dà 400 e non vedono l'app. Crearle prima della prova.
+- [ ] «Senza nome» anche nelle pagine della Wave e delle assegnazioni, non solo nella home.
+- [ ] Un limite alle righe di "Richiami da fare", se una persona ne ha migliaia di scaduti.
+- [ ] Le due cifre "Da chiamare" (per cliente e per contatto) sono diverse per spec: confermarlo al committente, o cambiare la spec.
+
+Dall'import non-wave (PR #173):
+
+- [ ] Le date scritte come testo: oggi si leggono mese/giorno.
+- [ ] Gli importi ambigui, come "1,234" o "1.234".
+- [ ] Una pratica già legata a un altro cliente: oggi il file le aggiunge un secondo Intestatario.
+- [ ] Sugli aggiornamenti: lo Standard mette `is_wave = false` anche su pratiche nate da una Wave, una `SITUAZIONE` vuota ricalcola lo stato, Reddito e Tasso vuoti scrivono 0.
+- [ ] I dati già importati con i difetti corretti dalla PR: se e come ripulirli.
+- [ ] Gli zeri iniziali di P.IVA e ID.
+- [ ] Il file di prova per lo staging (passo 1 sopra): (a) o (b).
+
 ## Go/no-go dello staging (S6)
 
 - [ ] **API:** tutte le pagine funzionano passando dal backend; nei log di Vercel non ci sono più query al DB.
@@ -284,6 +353,7 @@ pnpm exec tsx apps/api/gcp/copy-prod-to-staging.ts --rollback      # lo staging 
 - [ ] **Slack:** webhook per `#mito-cron-staging` e `#mito-cron-prod`.
 - [ ] **Committente:** ok sulla copia pseudonimizzata della prod nello staging (pseudonimizzata per scelta di Leonardo, 2026-12-10).
 - [ ] **Leonardo, prima della prova del committente:** l'accesso allo staging. Oggi `https://staging-crm.dbmito.it` risponde 302 verso `vercel.com/sso-api`: la Deployment Protection di Vercel è accesa su "All Deployments" ([[chore/staging-vercel]]). Va spenta per il dominio di produzione del progetto di staging, o ristretta alle deployment di preview. Il passo "Check the staging project" di `deploy-staging.yaml` vuole "All Deployments" e altrimenti ferma il deploy: va cambiato insieme, con una PR. Poi il controllo che `https://staging-crm.dbmito.it/api/auth/callback/microsoft` sia un redirect URI dell'app Azure usata dallo staging.
+- [ ] **Omar e Leonardo, dopo S5 e prima della prova del committente:** i due controlli e le decisioni aperte di "Collaudo dei dati veri su staging".
 - [ ] **Committente, dopo S5:** la prova sullo staging, con il login Microsoft (Azure) e con il link via email, come oggi. Con gli utenti copiati dalla prod `AUTH_ALLOWED_EMAILS` non lo blocca.
 - [ ] **Omar:** condividere questo piano e le regole per il codice nuovo.
 - [ ] **Prod:** ogni lettura o dump della prod lo fa o lo autorizza Leonardo, ogni volta.
