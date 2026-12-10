@@ -1,10 +1,11 @@
 import { type ApiPhase, type JobResult, deployReport } from "./lib/deployReport"
 import { postToSlack } from "./lib/slack"
 
-// The last job of deploy-staging.yaml: posts one Slack message per run, with
-// the results of the jobs before it. It never fails the run: a deploy that
-// went through stays green when Slack doesn't answer (::warning::). The
-// webhook comes from the secret SLACK_DEPLOY_WEBHOOK_URL and is never printed
+// The last job of deploy-staging.yaml and deploy-production.yaml: posts one
+// Slack message per run, with the results of the jobs before it. It never
+// fails the run: a deploy that went through stays green when Slack doesn't
+// answer (::warning::). The webhook comes from the secret
+// SLACK_DEPLOY_WEBHOOK_URL and is never printed
 const env = process.env
 const result = (name: string) => (env[name] ?? "skipped") as JobResult
 
