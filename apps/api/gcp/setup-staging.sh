@@ -48,7 +48,7 @@ gcloud run deploy mito-crm-staging --project=$P --region=$R \
 # Its secrets, in the region only, readable by its service account only. The
 # values come from load-staging-secrets.mjs, which Leonardo runs
 for name in SUPABASE_DB_CONNECTION_STRING SUPABASE_MITO_PSW SUPABASE_KEY \
-  NEXT_PUBLIC_SUPABASE_URL NEXTAUTH_SECRET; do
+  NEXT_PUBLIC_SUPABASE_URL; do
   gcloud secrets create STAGING_$name --project=$P \
     --replication-policy=user-managed --locations=$R --labels=env=staging
   gcloud secrets add-iam-policy-binding STAGING_$name --project=$P \

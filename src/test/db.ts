@@ -55,6 +55,13 @@ export const AUTH_DATA_SCHEMA_TAG = "20261026174632_auth_data"
  */
 export const BEFORE_AUTH_SWITCH_SCHEMA_TAG = "20261026221823_messages_chat_fk"
 
+/**
+ * The last migration before the one that empties the tokens of NextAuth's
+ * accounts (PR D of auth-better-auth): its test seeds here.
+ */
+export const BEFORE_AUTH_TOKENS_NULL_SCHEMA_TAG =
+  "20261104171940_wave_assignment_trace"
+
 /** In-memory Postgres standing in for `@mito/db` in `*.db.test.ts` files. */
 export const testClient = new PGlite()
 export const testDb = drizzle(testClient, { schema })
