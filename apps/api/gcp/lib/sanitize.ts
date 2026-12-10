@@ -10,16 +10,17 @@ import type postgres from "postgres"
 //   customers' personal data become pseudonyms, the same value giving the same
 //   pseudonym within a copy (a per-copy secret key, never stored, so nobody
 //   can rebuild the originals by trying names or phone numbers). The
-//   lender's identifiers (the client code, the practice number) get a keyed
-//   permutation of their own shape, so they stay unique and the references
-//   follow them; birth dates keep their year. Volumes, amounts, states, the
+//   lender's identifiers (the client code, the practice number) get a value
+//   of their own shape drawn from the key, through a table of the copy that
+//   keeps them unique, different from every original, and the same in the
+//   references; birth dates keep their year. Volumes, amounts, states, the
 //   other dates and the CRM's own IDs stay as they are. The CRM's staff
 //   (users, operators) keep their real names and emails, to log in.
 // Every column of the public schema must be classified here: a column the
 // rules don't know stops the copy (`unclassifiedColumns`), and a test checks
 // the Drizzle schema against them.
 
-export const SANITIZE_VERSION = 2
+export const SANITIZE_VERSION = 3
 
 /** The pseudonym a personal column gets. */
 export type Pseudonym =
@@ -32,7 +33,7 @@ export type Pseudonym =
   | "phone"
   | "address"
   | "note"
-  /** An identifier of the lender: a keyed permutation of its own shape. */
+  /** An identifier of the lender: a drawn value of its own shape. */
   | "identifier"
   /** `unique_hash`: md5 of `temp_id` and `id`, recomputed from the new code. */
   | "uniqueHash"
@@ -353,6 +354,7 @@ const UNIQUE_PSEUDONYMS: readonly Pseudonym[] = [
   "vatCode",
   "email",
   "phone",
+  "identifier",
 ]
 
 export type SanitizeOptions = { pseudonymize: boolean }
@@ -446,9 +448,13 @@ const personalColumns = (columns: Columns, options: SanitizeOptions) =>
 const ROW_PSEUDONYMS = (kind: ColumnRule) =>
   kind !== "identifier" && kind !== "uniqueHash"
 
-/** The salt of an identifier's permutation, which its references share. */
+/** The salt of an identifier's draws. */
 const identifierSalt = (table: string, column: string) =>
   literal(`id:${table}.${column}`)
+
+/** The table of the copy that maps an identifier's values to pseudonyms. */
+const mapTable = (table: string, column: string) =>
+  `mito_copy.${id(`map_${table}.${column}`)}`
 
 /** The references to `table.column` the database has. */
 const followersOf = (columns: Columns, table: string, column: string) =>
@@ -460,9 +466,6 @@ const followersOf = (columns: Columns, table: string, column: string) =>
       )
       .map(([col]) => ({ table: other, column: col }))
   )
-
-/** A prefix no identifier has: the first pass of the two below. */
-const PENDING = "E'\\x01'"
 
 // Lists of the pseudonyms: distinct, so a name is never kept by chance (pick
 // takes the next one when it would give back the original)
@@ -653,47 +656,63 @@ LANGUAGE sql STABLE AS $$
     || (1 + mito_copy.num(v, 'address.n') % 200)
 $$;
 
--- An identifier of the same shape: each digit stays a digit, each upper or
--- lower case ASCII letter a letter of the same case, anything else stays.
--- The value is a number in the space of its shape (c values), mapped by
--- n -> (n * a + b) mod c, with a and b from the key and the salt only: a
--- bijection of the space (a = 1 + 130 t is prime to 2, 5 and 13, the factors
--- of c), so two identifiers never get the same pseudonym and a reference
--- gets the one of its target; with b odd and c even (every slot is 10 or 26
--- values), n (a - 1) + b is odd, never 0 mod c: no identifier keeps its value.
--- A value without letters or digits stays as it is
-CREATE FUNCTION mito_copy.permute(v text, salt text) RETURNS text
+-- A value of the shape of v drawn from the key: each ASCII digit becomes a
+-- digit, each ASCII upper or lower case letter a letter of the same case,
+-- classified by code point (not by the collation, where 'b' sorts between
+-- 'A' and 'Z'); anything else stays. One byte of a keyed hash per character:
+-- no arithmetic of the original survives, so known pairs tell nothing of the
+-- others, and consecutive numbers don't stay consecutive
+CREATE FUNCTION mito_copy.shape(v text, salt text) RETURNS text
 LANGUAGE plpgsql STABLE AS $$
 DECLARE
-  n numeric := 0;
-  c numeric := 1;
-  a numeric;
-  b numeric;
-  ch text;
   r text := '';
+  bytes bytea;
+  c int;
+  b int;
 BEGIN
   FOR i IN 1..length(v) LOOP
-    ch := substr(v, i, 1);
-    IF ch BETWEEN '0' AND '9' THEN n := n * 10 + ascii(ch) - 48; c := c * 10;
-    ELSIF ch BETWEEN 'A' AND 'Z' THEN n := n * 26 + ascii(ch) - 65; c := c * 26;
-    ELSIF ch BETWEEN 'a' AND 'z' THEN n := n * 26 + ascii(ch) - 97; c := c * 26;
+    IF (i - 1) % 16 = 0 THEN
+      bytes := decode(mito_copy.h(v, salt || '#' || ((i - 1) / 16)), 'hex');
     END IF;
-  END LOOP;
-  IF c = 1 THEN
-    RETURN v;
-  END IF;
-  a := 1 + 130 * (1 + mito_copy.num('a1', salt) * 268435456::numeric + mito_copy.num('a2', salt));
-  b := mod(2 * (mito_copy.num('b1', salt) * 268435456::numeric + mito_copy.num('b2', salt)) + 1, c);
-  n := mod(n * a + b, c);
-  FOR i IN REVERSE length(v)..1 LOOP
-    ch := substr(v, i, 1);
-    IF ch BETWEEN '0' AND '9' THEN r := chr(48 + mod(n, 10)::int) || r; n := trunc(n / 10);
-    ELSIF ch BETWEEN 'A' AND 'Z' THEN r := chr(65 + mod(n, 26)::int) || r; n := trunc(n / 26);
-    ELSIF ch BETWEEN 'a' AND 'z' THEN r := chr(97 + mod(n, 26)::int) || r; n := trunc(n / 26);
-    ELSE r := ch || r;
+    c := ascii(substr(v, i, 1));
+    b := get_byte(bytes, (i - 1) % 16);
+    IF c BETWEEN 48 AND 57 THEN r := r || chr(48 + b % 10);
+    ELSIF c BETWEEN 65 AND 90 THEN r := r || chr(65 + b % 26);
+    ELSIF c BETWEEN 97 AND 122 THEN r := r || chr(97 + b % 26);
+    ELSE r := r || substr(v, i, 1);
     END IF;
   END LOOP;
   RETURN r;
+END
+$$;
+
+-- Fills the table m (old, new) with a pseudonym per value: draws again for
+-- the values whose pseudonym another value already has, or is an original
+-- value (its own included), until none is left; stops after 50 draws, when
+-- a value has no letters or digits or its shape has no room left
+CREATE FUNCTION mito_copy.fill_map(m text, salt text) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+  draw int := 0;
+  pending bigint;
+BEGIN
+  LOOP
+    EXECUTE format(
+      'UPDATE %s SET new = mito_copy.shape(old, %L) WHERE new IS NULL',
+      m, salt || ':' || draw);
+    EXECUTE format(
+      'UPDATE %1$s t SET new = NULL WHERE t.new IN (SELECT old FROM %1$s)
+        OR EXISTS (SELECT 1 FROM %1$s o WHERE o.new = t.new AND o.old < t.old)',
+      m);
+    EXECUTE format('SELECT count(*) FROM %s WHERE new IS NULL', m)
+      INTO pending;
+    EXIT WHEN pending = 0;
+    draw := draw + 1;
+    IF draw >= 50 THEN
+      RAISE EXCEPTION 'Identificativi senza pseudonimo dopo 50 estrazioni (%): senza lettere né cifre, o forma senza valori liberi',
+        pending;
+    END IF;
+  END LOOP;
 END
 $$;
 
@@ -762,9 +781,14 @@ function pseudonymSql(
   return `${c} = CASE WHEN nullif(btrim(${c}::text), '') IS NULL THEN ${c} ELSE ${value} END`
 }
 
-/** The hash a check compares: of the trimmed value in lower case. */
-const hashOf = (expression: string) =>
-  `CASE WHEN nullif(btrim(${expression}::text), '') IS NULL THEN NULL ELSE md5(lower(btrim(${expression}::text))) END`
+/**
+ * The hash a check compares: of the trimmed value, in lower case but for the
+ * identifiers, where the case is part of the value.
+ */
+const hashOf = (expression: string, kind?: ColumnRule) => {
+  const text = `btrim(${expression}::text)`
+  return `CASE WHEN nullif(${text}, '') IS NULL THEN NULL ELSE md5(${kind === "identifier" ? text : `lower(${text})`}) END`
+}
 
 const snapshotTable = (table: string) => id(`before_${table}`)
 
@@ -781,7 +805,7 @@ export function snapshotSql(columns: Columns, options: SanitizeOptions) {
           kind === "uniqueHash"
             ? // Only the hashes the import built from the client code
               `CASE WHEN ${id(column)} = ${importHash()} THEN ${id(column)} END AS ${id(column)}`
-            : `${hashOf(id(column))} AS ${id(column)}`
+            : `${hashOf(id(column), kind)} AS ${id(column)}`
         )
         .join(", ")} FROM public.${id(table)}`,
       `CREATE INDEX ON mito_copy.${snapshotTable(table)} (mito_pk)`,
@@ -794,11 +818,12 @@ const importHash = (tempId?: string, prefix = "") =>
   `md5(${tempId ?? `${prefix}"temp_id"`} || '-' || ${prefix}"id")`
 
 /**
- * The identifiers, in two passes so that no unique key sees two equal values
- * meanwhile: first the pseudonym behind a prefix, then without it. The
- * references follow with the same permutation, and the foreign keys wait
- * (`session_replication_role = replica`, which needs a superuser: the
- * container of the copy); the checks then look for orphans.
+ * The identifiers: a table of the copy maps every value of the column and of
+ * its references to a pseudonym (`fill_map`), then one UPDATE per column puts
+ * them in through a join, and the table goes. No pseudonym is an original
+ * value, so no unique key sees two equal values meanwhile; the foreign keys
+ * wait (`session_replication_role = replica`, which needs a superuser: the
+ * container of the copy), and the checks then look for orphans.
  */
 function identifierSql(columns: Columns, options: SanitizeOptions) {
   const identifiers = personalColumns(columns, options).flatMap(
@@ -808,31 +833,38 @@ function identifierSql(columns: Columns, options: SanitizeOptions) {
         .map(([column]) => ({ table, column, found }))
   )
   if (identifiers.length === 0) return []
-  const first = (table: string, column: string, salt: string, extra = "") =>
-    `UPDATE public.${id(table)} SET ${id(column)} = ${PENDING} || mito_copy.permute(${id(column)}, ${salt})${extra} WHERE nullif(btrim(${id(column)}), '') IS NOT NULL`
-  const touched: { table: string; column: string }[] = []
+  const nonBlank = (column: string) =>
+    `nullif(btrim(${column}), '') IS NOT NULL`
   const statements = identifiers.flatMap(({ table, column, found }) => {
-    const salt = identifierSalt(table, column)
+    const map = mapTable(table, column)
+    const followers = followersOf(columns, table, column)
+    const sources = [{ table, column }, ...followers]
+      .map(
+        (s) =>
+          `SELECT ${id(s.column)} FROM public.${id(s.table)} WHERE ${nonBlank(id(s.column))}`
+      )
+      .join(" UNION ")
     // The import's hash, from the new client code
     const hash = found.find(([, kind]) => kind === "uniqueHash")?.[0]
     const extra =
       hash && column === "temp_id"
-        ? `, ${id(hash)} = CASE WHEN ${id(hash)} = ${importHash()} THEN ${importHash(`mito_copy.permute("temp_id", ${salt})`)} ELSE ${id(hash)} END`
+        ? `, ${id(hash)} = CASE WHEN t.${id(hash)} = ${importHash(undefined, "t.")} THEN ${importHash("m.new", "t.")} ELSE t.${id(hash)} END`
         : ""
-    const followers = followersOf(columns, table, column)
-    touched.push({ table, column }, ...followers)
+    const update = (target: string, col: string, more = "") =>
+      `UPDATE public.${id(target)} t SET ${id(col)} = m.new${more} FROM ${map} m WHERE m.old = t.${id(col)}`
     return [
-      first(table, column, salt, extra),
-      ...followers.map((f) => first(f.table, f.column, salt)),
+      `CREATE TABLE ${map} (old text PRIMARY KEY, new text)`,
+      `INSERT INTO ${map} (old) ${sources}`,
+      `CREATE INDEX ON ${map} (new)`,
+      `SELECT mito_copy.fill_map(${literal(map)}, ${identifierSalt(table, column)})`,
+      update(table, column, extra),
+      ...followers.map((f) => update(f.table, f.column)),
+      `DROP TABLE ${map}`,
     ]
   })
   return [
     "SET LOCAL session_replication_role = replica",
     ...statements,
-    ...touched.map(
-      ({ table, column }) =>
-        `UPDATE public.${id(table)} SET ${id(column)} = substr(${id(column)}, 2) WHERE left(${id(column)}, 1) = ${PENDING}`
-    ),
     "SET LOCAL session_replication_role = origin",
   ]
 }
@@ -873,8 +905,9 @@ export function sanitizeSql(columns: Columns, options: SanitizeOptions) {
  * One query whose rows are the checks after the sanitization, `{ label, n }`:
  * each must have n = 0. The emptied tables are empty, the credentials NULL,
  * and, with the pseudonymization, no personal value is the one of its row
- * before, nor (for codici fiscali, VAT codes, emails and phones) any original
- * value of its column, compared by hash with the snapshot.
+ * before, nor (for codici fiscali, VAT codes, emails, phones and the lender's
+ * identifiers) any original value of its column, compared by hash with the
+ * snapshot.
  */
 export function verificationSql(columns: Columns, options: SanitizeOptions) {
   const checks = [
@@ -892,7 +925,7 @@ export function verificationSql(columns: Columns, options: SanitizeOptions) {
     ...personalColumns(columns, options).flatMap(
       ({ table, rule, columns: found }) =>
         found.flatMap(([column, kind]) => {
-          const now = hashOf(`t.${id(column)}`)
+          const now = hashOf(`t.${id(column)}`, kind)
           const before = `mito_copy.${snapshotTable(table)}`
           const join = `public.${id(table)} t JOIN ${before} b ON b.mito_pk = t.${id(rule.key!)}`
           if (kind === "uniqueHash") {

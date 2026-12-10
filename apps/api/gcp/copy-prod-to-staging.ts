@@ -112,14 +112,25 @@ let folder: string | undefined
 let container: string | undefined
 let proxy: { stop: () => void } | undefined
 /** The swap under way, for a Ctrl-C in the middle of it. */
-let swapping: { swap: Swap; password: string } | undefined
+let swapping:
+  | {
+      swap: Swap
+      password: string
+      abort: AbortController
+      settled: Promise<unknown>
+    }
+  | undefined
 let cleaning: Promise<void> | undefined
 const cleanup = () => (cleaning ??= cleanUp())
 
 async function cleanUp() {
   if (swapping) {
-    const { swap, password } = swapping
+    const { swap, password, abort, settled } = swapping
     swapping = undefined
+    // The swap stops at its next statement: wait for it (a rename refused
+    // takes up to 5 s), so that what follows sees where it stopped
+    abort.abort()
+    await Promise.race([settled, sleep(20000)])
     const server = connectInstance(PROXY_PORT, password, "postgres")
     try {
       const state = await recoverSwap(server, swap)
@@ -152,18 +163,29 @@ async function cleanUp() {
 }
 onInterrupt(cleanup)
 
-/** The swap, recoverable by a Ctrl-C while it runs. */
+/**
+ * The swap, recoverable by a Ctrl-C while it runs; after a Ctrl-C the script
+ * goes no further, even when the swap completed.
+ */
 async function swapOnStaging(
   server: postgres.Sql,
   swap: Swap,
   password: string
 ) {
-  swapping = { swap, password }
+  const abort = new AbortController()
+  const running = swapDatabases(server, swap, { signal: abort.signal })
+  swapping = {
+    swap,
+    password,
+    abort,
+    settled: running.catch(() => undefined),
+  }
   try {
-    await swapDatabases(server, swap)
+    await running
   } finally {
     swapping = undefined
   }
+  if (abort.signal.aborted) throw new Error("Interrotto")
 }
 
 /** The sanitization's SQL, for a database with every classified column. */

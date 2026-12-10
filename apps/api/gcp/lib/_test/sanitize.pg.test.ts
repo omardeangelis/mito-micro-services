@@ -100,6 +100,13 @@ const REAL: Omit<
   },
 ]
 
+// The lender's codes: mixed case and accented, and a pair ('Bb', 'CH') that
+// a classification by collation (en_US, where 'b' sorts between 'A' and 'Z')
+// would map to the same pseudonym
+const TEMP_IDS = ["Bb", "CH", "Àndg-b12"]
+// Consecutive practice numbers
+const PRACTICE_IDS = ["P-1001", "P-1002", "P-1003", "P-1004", "P-1005"]
+
 /** A migrated database with personal data, credentials and an import upload. */
 async function seeded() {
   const database = await extraDatabase()
@@ -165,19 +172,19 @@ async function seeded() {
       comune: c.comune,
       reddito: "25000.50",
       birthdayDate: new Date(`198${i}-01-01T09:30:00Z`),
-      tempID: `NDG-00${i}7a`,
+      tempID: TEMP_IDS[i]!,
       // The import's hash for c1 and c2, another for c3 (a customer created
       // by hand gets a nanoid)
       uniqueHash:
         i < 2
-          ? createHashForCustomer({ id: c.id, tempID: `NDG-00${i}7a` })
+          ? createHashForCustomer({ id: c.id, tempID: TEMP_IDS[i]! })
           : `H${i}`,
       source: "inbound" as const,
       chatId: conversation!.id,
     }))
   )
   await db.insert(practices).values(
-    ["P-1001", "P-1002"].map((praticaId) => ({
+    PRACTICE_IDS.map((praticaId) => ({
       praticaId,
       importoFinanziato: "10000",
       importoErogato: "9000",
@@ -251,6 +258,82 @@ const count = async (sql: postgres.Sql, table: string) => {
   return row!.n
 }
 
+/**
+ * The pseudonyms `fill_map` draws for `values`, as `{ old: new }`, in a
+ * transaction rolled back.
+ */
+async function drawn(sql: postgres.Sql, values: string[]) {
+  let rows: { old: string; new: string }[] = []
+  const rollback = new Error("rollback")
+  await sql
+    .begin(async (tx) => {
+      await tx`SELECT set_config('mito_copy.key', 'key', true)`
+      await tx.unsafe(PRELUDE_SQL)
+      await tx`CREATE TABLE mito_copy.m (old text PRIMARY KEY, new text)`
+      await tx`INSERT INTO mito_copy.m (old) SELECT unnest(${values}::text[])`
+      await tx`SELECT mito_copy.fill_map('mito_copy.m', 'salt')`
+      rows = await tx<{ old: string; new: string }[]>`
+        SELECT old, new FROM mito_copy.m`
+      throw rollback
+    })
+    .catch((error: unknown) => {
+      if (error !== rollback) throw error
+    })
+  return Object.fromEntries(rows.map((row) => [row.old, row.new]))
+}
+
+describe.skipIf(!hasTestDatabase)("the identifiers' draws", () => {
+  it("keep the shape by code point, distinct, never an original", async () => {
+    const { client } = await extraDatabase()
+    const values = ["Bb", "CH", "ndg-b12", "Àé-9z", "Zz", "zZ"]
+    const map = await drawn(client, values)
+    const shapes: Record<string, RegExp> = {
+      Bb: /^[A-Z][a-z]$/,
+      CH: /^[A-Z]{2}$/,
+      "ndg-b12": /^[a-z]{3}-[a-z]\d{2}$/,
+      "Àé-9z": /^Àé-\d[a-z]$/,
+      Zz: /^[A-Z][a-z]$/,
+      zZ: /^[a-z][A-Z]$/,
+    }
+    expect(Object.keys(map).sort()).toEqual(values.sort())
+    for (const [value, shape] of Object.entries(shapes)) {
+      expect(map[value], value).toMatch(shape)
+    }
+    expect(map.Bb).not.toBe(map.CH)
+    expect(new Set(Object.values(map)).size).toBe(values.length)
+    for (const pseudonym of Object.values(map)) {
+      expect(values).not.toContain(pseudonym)
+    }
+  })
+
+  it("never give a value its own, or another original", async () => {
+    const { client } = await extraDatabase()
+    // Five one-digit codes: the only free values are the other five digits
+    const map = await drawn(client, ["0", "1", "2", "3", "4"])
+    expect(Object.values(map).sort()).toEqual(["5", "6", "7", "8", "9"])
+  })
+
+  it("don't keep the spacing of consecutive numbers", async () => {
+    const { client } = await extraDatabase()
+    const values = Array.from({ length: 10 }, (_, i) => String(100000 + i))
+    const map = await drawn(client, values)
+    const steps = values
+      .slice(1)
+      .map((v, i) => Number(map[v]) - Number(map[values[i]!]))
+    expect(new Set(steps).size).toBeGreaterThan(1)
+  })
+
+  it("stop when a value can't get one", async () => {
+    const { client } = await extraDatabase()
+    await expect(
+      drawn(client, ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"])
+    ).rejects.toThrow("Identificativi senza pseudonimo dopo 50 estrazioni (10)")
+    await expect(drawn(client, ["--"])).rejects.toThrow(
+      "Identificativi senza pseudonimo dopo 50 estrazioni (1)"
+    )
+  })
+})
+
 describe.skipIf(!hasTestDatabase)("sanitizeDatabase", () => {
   it("pseudonymizes the customers, wipes the credentials and keeps the rest", async () => {
     const { client } = await seeded()
@@ -271,11 +354,14 @@ describe.skipIf(!hasTestDatabase)("sanitizeDatabase", () => {
       before.map(({ id, comune, reddito }) => ({ id, comune, reddito }))
     )
     const [c1, c2, c3] = [...after] as [Customer, Customer, Customer]
-    // The lender's client code: another one of its shape, all distinct
-    for (const [i, c] of after.entries()) {
-      expect(c.temp_id).toMatch(/^[A-Z]{3}-\d{4}[a-z]$/)
-      expect(c.temp_id).not.toBe(before[i]!.temp_id)
-    }
+    // The lender's client code: another one of its shape, by code point (the
+    // accented letter stays), all distinct, none an original
+    expect(after.map((c) => c.temp_id)).toEqual([
+      expect.stringMatching(/^[A-Z][a-z]$/),
+      expect.stringMatching(/^[A-Z]{2}$/),
+      expect.stringMatching(/^À[a-z]{3}-[a-z]\d{2}$/),
+    ])
+    for (const c of after) expect(TEMP_IDS).not.toContain(c.temp_id)
     expect(new Set(after.map((c) => c.temp_id)).size).toBe(3)
     // The import's hash follows it; another hash stays
     expect(c1.unique_hash).toBe(
@@ -290,16 +376,23 @@ describe.skipIf(!hasTestDatabase)("sanitizeDatabase", () => {
       expect(new Date(c.birthday_date!).getUTCFullYear()).toBe(1980 + i)
       expect(c.birthday_date).not.toEqual(before[i]!.birthday_date)
     }
-    // The practice numbers: another of their shape, the links follow them
-    const numbers = await client<{ pratica_id: string }[]>`
-      SELECT pratica_id FROM "mito-deutsche_practices" ORDER BY id`
-    expect(numbers.map((p) => p.pratica_id)).toEqual([
-      expect.stringMatching(/^[A-Z]-\d{4}$/),
-      expect.stringMatching(/^[A-Z]-\d{4}$/),
-    ])
-    expect(numbers.map((p) => p.pratica_id)).not.toContain("P-1001")
-    expect(numbers.map((p) => p.pratica_id)).not.toContain("P-1002")
-    const [p1, p2] = numbers.map((p) => p.pratica_id)
+    // The practice numbers: another of their shape, distinct, none an
+    // original, and consecutive ones no longer evenly spaced
+    const numbers = (
+      await client<{ pratica_id: string }[]>`
+        SELECT pratica_id FROM "mito-deutsche_practices" ORDER BY id`
+    ).map((p) => p.pratica_id)
+    for (const n of numbers) {
+      expect(n).toMatch(/^[A-Z]-\d{4}$/)
+      expect(PRACTICE_IDS).not.toContain(n)
+    }
+    expect(new Set(numbers).size).toBe(PRACTICE_IDS.length)
+    const steps = numbers
+      .slice(1)
+      .map((n, i) => Number(n.slice(2)) - Number(numbers[i]!.slice(2)))
+    expect(new Set(steps).size).toBeGreaterThan(1)
+    // The links follow them
+    const [p1, p2] = numbers
     expect(await practiceLinks(client)).toEqual([
       { customer_id: "c1", pratica_id: p1 },
       { customer_id: "c2", pratica_id: p2 },
@@ -500,8 +593,10 @@ describe.skipIf(!hasTestDatabase)("sanitizeDatabase", () => {
       "uguale a prima: mito-deutsche_customers.address": 2,
       "uguale a prima: mito-deutsche_customers.birthday_date": 3,
       "uguale a prima: mito-deutsche_customers.temp_id": 3,
+      "valore originale: mito-deutsche_customers.temp_id": 3,
       "dal codice originale: mito-deutsche_customers.unique_hash": 2,
-      "uguale a prima: mito-deutsche_practices.pratica_id": 2,
+      "uguale a prima: mito-deutsche_practices.pratica_id": 5,
+      "valore originale: mito-deutsche_practices.pratica_id": 5,
       "uguale a prima: mito-deutsche_messages.content": 1,
       "uguale a prima: mito-deutsche_alert.message": 1,
     })

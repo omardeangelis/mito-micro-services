@@ -135,7 +135,35 @@ describe.skipIf(!hasTestDatabase)("swapDatabases", () => {
     } finally {
       await held.end({ timeout: 1 })
     }
-  }, 20_000)
+  }, 60_000)
+
+  it("stops at its next statement on a Ctrl-C, giving the live database back its connections", async () => {
+    const server = await setUp(names.live, names.copy)
+    const held = connect(names.live, "superuser")
+    await held`SELECT 1`
+    try {
+      const abort = new AbortController()
+      const started = Date.now()
+      const swapping = swapDatabases(
+        server,
+        { live: names.live, out: names.prev, in: names.copy },
+        { attempts: 10, pause: 10, signal: abort.signal }
+      ).catch((error: unknown) => error)
+      setTimeout(() => abort.abort(), 500)
+
+      const error = await swapping
+      expect((error as Error).message).toBe(
+        `Scambio interrotto, ${names.live} resta com'era`
+      )
+      // The attempt under way (Postgres waits 5 s before refusing), not ten
+      expect(Date.now() - started).toBeLessThan(20_000)
+      expect(await connectionLimit(server, names.live)).toBe(-1)
+      expect(await marker(names.live)).toBe(names.live)
+      expect(await connectionLimit(server, names.prev)).toBeUndefined()
+    } finally {
+      await held.end({ timeout: 1 })
+    }
+  }, 60_000)
 
   it("after a Ctrl-C, puts the live database back and reopens it", async () => {
     const server = await setUp(names.live, names.copy)

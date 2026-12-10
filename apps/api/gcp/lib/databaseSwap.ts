@@ -48,13 +48,25 @@ export function swapSql({ live, out, in: incoming }: Swap) {
  * of the other roles, and those, like a session that reconnects meanwhile,
  * make the rename fail with 55006. It tries `attempts` times; whatever stops
  * it, `live` takes connections again (CONNECTION LIMIT -1) unless the swap
- * completed, and the error says so.
+ * completed, and the error says so. `signal` (a Ctrl-C) stops it before its
+ * next statement or during its pause; once `live` is renamed it goes on to the
+ * end, a moment.
  */
 export async function swapDatabases(
   server: postgres.Sql,
   swap: Swap,
-  { attempts = 10, pause = 1000 } = {}
+  {
+    attempts = 10,
+    pause = 1000,
+    signal,
+  }: { attempts?: number; pause?: number; signal?: AbortSignal } = {}
 ) {
+  const stopIfAborted = () => {
+    if (signal?.aborted) {
+      throw new Error(`Scambio interrotto, ${swap.live} resta com'era`)
+    }
+  }
+  stopIfAborted()
   const [incoming] =
     await server`SELECT 1 FROM pg_database WHERE datname = ${swap.in}`
   if (!incoming) throw new Error(`Il database ${swap.in} non esiste`)
@@ -62,22 +74,25 @@ export async function swapDatabases(
     await server`SELECT 1 FROM pg_database WHERE datname = ${swap.out}`
   if (taken) throw new Error(`Il database ${swap.out} esiste già`)
   const [takeOut, bringIn, open] = swapSql(swap)
+  stopIfAborted()
   await server.unsafe(`ALTER DATABASE ${id(swap.live)} CONNECTION LIMIT 0`)
   let done = false
   try {
     let last: unknown
     for (let attempt = 1; attempt <= attempts; attempt++) {
+      stopIfAborted()
       await server`
         SELECT pg_terminate_backend(pid) FROM pg_stat_activity
         WHERE datname = ${swap.live} AND pid <> pg_backend_pid()
           AND backend_type = 'client backend' AND usename = current_user`
+      stopIfAborted()
       try {
         await server.unsafe(takeOut!)
       } catch (error) {
         last = error
         // 55006: someone is still connected; anything else won't pass
         if ((error as { code?: string }).code !== "55006") break
-        await sleep(pause)
+        await sleep(pause, undefined, { signal }).catch(() => undefined)
         continue
       }
       try {
@@ -102,8 +117,9 @@ export async function swapDatabases(
 }
 
 /**
- * After a swap stopped by a Ctrl-C, from another connection: stops the swap's
- * statement still running (a rename is transactional: it is undone), puts
+ * After a swap stopped by a Ctrl-C, once it has settled, from another
+ * connection: stops a statement of the swap still running (a rename is
+ * transactional: it is undone), puts
  * `live` back if the swap had renamed it to `out` and not yet replaced it, and
  * lets `live` take connections again. Says where the swap stopped: "prima"
  * (nothing changed), "rimesso" (`live` renamed back), "fatto" (the swap had
