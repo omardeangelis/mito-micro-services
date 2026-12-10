@@ -9,6 +9,8 @@ import { type StandardRow } from "./rows"
 import {
   calculateDebitoResiduo,
   getFiscalData,
+  readCap,
+  readCode,
   mergePraticaState,
   parseDecimal,
   parseFullName,
@@ -27,13 +29,16 @@ export function standardPractice(
   const { ratePagate, debitoResiduo } = calculateDebitoResiduo(
     row.DATA_LIQUIDAZIONE ? romeParseDate(row.DATA_LIQUIDAZIONE) : null,
     row.NUMERO_RATE,
-    row.IMPORTO_RATA,
+    // A rate written as text ("100,00") is the amount the import stores
+    typeof row.IMPORTO_RATA === "number" || row.IMPORTO_RATA === null
+      ? row.IMPORTO_RATA
+      : Number(parseDecimal(row.IMPORTO_RATA)),
     now
   )
 
   const rateTotali = row.NUMERO_RATE ?? 0
   return {
-    praticaId: row.PRATICA!.toString(),
+    praticaId: readCode(row.PRATICA!),
     region: row.REGIONE,
     desPuntoVendita: standardizeSede({
       sede: row.DES_SUBAGENTE,
@@ -62,7 +67,9 @@ export function standardPractice(
       ? createCompatibleProductKey(row.PRODOTTO.toString() as ProductMapKey)
           .toString()
           .trim()
-      : "01",
+      : // A new practice gets the default (`planRows`), one that exists
+        // keeps its own (AC36)
+        null,
   }
 }
 
@@ -84,9 +91,9 @@ export function standardCustomer(
     vatCode,
     email: null,
     phoneNumber: null,
-    tempID: row.CLIENTE!.toString(),
+    tempID: readCode(row.CLIENTE!),
     fileName,
-    cap: row.CAP_CLIENTE ? row.CAP_CLIENTE.toString().trim() : null,
+    cap: readCap(row.CAP_CLIENTE),
     comune: row.LOCALITA_CLI,
     provincia: row.PROVINCIA_CLI,
     reddito: null,

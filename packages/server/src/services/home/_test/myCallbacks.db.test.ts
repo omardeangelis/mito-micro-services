@@ -510,3 +510,29 @@ describe("listMyCallbacks: how many (AC14)", () => {
     })
   )
 })
+
+describe("listMyCallbacks: a deadline typed wrong", () => {
+  // The text Postgres gives for a year before 1000, or for an instant before
+  // 1893 in Rome (its offset has seconds), doesn't parse as a Date in JS
+  const mistyped = new Date("0024-11-05T09:00:00.000Z")
+
+  it.effect(
+    "an open alert of the year 24 is a row with its instant, and the others are still there",
+    () =>
+      Effect.gen(function* () {
+        const me = yield* given(() => createOperator())
+        const wrong = yield* callback({ operatorId: me.id, deadline: mistyped })
+        const right = yield* callback({ operatorId: me.id, deadline: TODAY })
+
+        const rows = yield* callbacksOf(me.id)
+
+        expect(
+          rows.map(({ taskId, deadline }) => ({ taskId, deadline }))
+        ).toEqual([
+          { taskId: wrong.contact.id, deadline: mistyped },
+          { taskId: right.contact.id, deadline: TODAY },
+        ])
+        expect(rows[0]!.daysLate).toBeGreaterThan(0)
+      })
+  )
+})

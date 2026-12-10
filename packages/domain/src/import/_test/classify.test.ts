@@ -337,14 +337,18 @@ describe("valori che il CRM non può salvare (AC11)", () => {
     }
   )
 
-  test("'IMPORTO_RATA' 1,234.50 come testo: il debito residuo non si calcola e la riga è scartata", () => {
-    // Defect kept (AC32): the debt multiplies the cell as it is, so an
-    // amount that papaparse leaves as text gives a debt NaN
-    expect(standard({ IMPORTO_RATA: "1,234.50" })).toEqual({
+  test("'IMPORTO_RATA' 1,234.50 come testo: il debito residuo si calcola dalla rata letta", () => {
+    // Fixed (dati reali): the debt multiplied the cell as it was, so an
+    // amount that papaparse leaves as text gave a debt NaN and the row went
+    expect(standard({ IMPORTO_RATA: "1,234.50" })).toMatchObject({
+      kind: "importable",
+      practice: { importoRata: "1234.50", debitoResiduo: "16048.50" },
+    })
+  })
+
+  test("'IMPORTO_RATA' che non è un numero: il debito residuo non si calcola e la riga è scartata", () => {
+    expect(standard({ IMPORTO_RATA: "cento" })).toMatchObject({
       kind: "discarded",
-      reasons: [
-        'Non si può calcolare il debito residuo da "DATA_LIQUIDAZIONE", "NUMERO_RATE" e "IMPORTO_RATA"',
-      ],
     })
   })
 
