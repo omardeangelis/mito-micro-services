@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest"
 import { asc } from "drizzle-orm"
+import type * as ServerModule from "@mito/server/effect/server"
 import { customers } from "@mito/db/schema/customers"
 import { importRun, importUpload } from "@mito/db/schema/importRun"
 import { type Cells } from "@mito/domain/import/classify"
@@ -23,6 +24,25 @@ import { createOperator, createUser } from "@/test/factories"
 // The procedures of the import (T11, D12): admins only (AC2, AC3), the rules
 // on the server whatever the browser sends (AC12), the errors as tRPC codes
 
+// The configuration the server reads (the queue of the import, D13) comes
+// from a provider of the test, not from `process.env`: the procedures run
+// with `serverLayer`, here with that provider too. A test sets `config.env`
+const config = vi.hoisted(() => ({ env: {} as Record<string, string> }))
+
+vi.mock("@mito/server/effect/server", async (importOriginal) => {
+  const { ConfigProvider, Effect, Layer } = await import("effect")
+  const original = await importOriginal<typeof ServerModule>()
+  return {
+    ...original,
+    serverLayer: Layer.merge(
+      original.serverLayer,
+      ConfigProvider.layer(
+        Effect.sync(() => ConfigProvider.fromEnv({ env: config.env }))
+      )
+    ),
+  }
+})
+
 const CF_A = "RSSMRA80A01H501U"
 const CF_B = "VRDLGU75B02F205X"
 
@@ -35,7 +55,7 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
-  vi.unstubAllEnvs()
+  config.env = {}
 })
 
 const rows: Cells[] = [
@@ -283,7 +303,8 @@ describe("import di un admin", () => {
 
   it("dove non c'è la coda l'import non parte: PRECONDITION_FAILED (D13)", async () => {
     const admin = await createOperator({ role: "ADMIN" })
-    vi.stubEnv("VERCEL", "1")
+    // A deploy on Vercel, where the queue is none
+    config.env = { VERCEL: "1" }
 
     const error = await rejectionOf(
       createTestCaller(admin).import.upload({
