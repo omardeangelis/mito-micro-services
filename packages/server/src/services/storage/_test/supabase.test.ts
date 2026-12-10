@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 // jsdom's Blob has no arrayBuffer(); Node's Blob is what the Supabase client returns
 import { Blob } from "node:buffer"
-import { Effect } from "effect"
+import { ConfigProvider, Effect } from "effect"
 import { afterEach, beforeEach, vi } from "vitest"
 import { describe, expect, it } from "@effect/vitest"
 import { storageLayer } from "../layer"
@@ -479,14 +479,19 @@ describe("supabaseStorageLayer", () => {
 })
 
 describe("storageLayer", () => {
+  /** The configuration the layer reads, from a provider of the test */
+  const configuredBy = (env: Record<string, string>) =>
+    Effect.provideService(
+      ConfigProvider.ConfigProvider,
+      ConfigProvider.fromEnv({ env })
+    )
+
   it.effect("uses GCS and not Supabase when GCS_BUCKET is set", () =>
     Effect.gen(function* () {
-      vi.stubEnv("GCS_BUCKET", "b")
-
       yield* Effect.provide(
         Effect.flatMap(Storage, () => Effect.void),
         storageLayer
-      )
+      ).pipe(configuredBy({ GCS_BUCKET: "b" }))
 
       expect(gcs.clientOptions).toHaveBeenCalledTimes(1)
       expect(supabase.createClient).not.toHaveBeenCalled()
@@ -497,7 +502,6 @@ describe("storageLayer", () => {
     "uses the Supabase bucket with the environment values when GCS_BUCKET is empty",
     () =>
       Effect.gen(function* () {
-        vi.stubEnv("GCS_BUCKET", "")
         vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co")
         vi.stubEnv("SUPABASE_KEY", "service-key")
         bucket.list.mockResolvedValue({
@@ -508,7 +512,7 @@ describe("storageLayer", () => {
         const objects = yield* Effect.provide(
           Effect.flatMap(Storage, (storage) => storage.list("export/")),
           storageLayer
-        )
+        ).pipe(configuredBy({ GCS_BUCKET: "" }))
 
         expect(supabase.createClient).toHaveBeenCalledWith(
           "https://project.supabase.co",

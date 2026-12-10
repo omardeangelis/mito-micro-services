@@ -1,5 +1,4 @@
 import { Clock, Config, Context, Effect, Layer, Option, Schedule } from "effect"
-import { withCurrentEnv } from "../../shared/currentEnv"
 import { ImportQueueFailed, ImportUnavailable } from "./errors"
 
 // Where a confirmed import runs (D1, D13): a task of the queue calls the
@@ -190,36 +189,37 @@ const setting = (name: string) =>
  *   Vercel (VERCEL): in this process, for local development;
  * - otherwise none, and the import isn't available. A deploy without the
  *   queue still starts.
+ * It reads the `ConfigProvider` of the context: Effect's default reads
+ * `process.env` once, at the first read; the tests give theirs.
  */
-export const importQueueChoice: Effect.Effect<ImportQueueChoice> =
-  withCurrentEnv(
-    Effect.gen(function* () {
-      const queue = yield* setting("IMPORT_QUEUE")
-      const audience = yield* setting("IMPORT_OIDC_AUDIENCE")
-      const serviceAccount = yield* setting("IMPORT_OIDC_SERVICE_ACCOUNT")
-      if (
-        Option.isSome(queue) &&
-        Option.isSome(audience) &&
-        Option.isSome(serviceAccount)
-      ) {
-        return {
-          kind: "cloudTasks" as const,
-          settings: {
-            queue: queue.value,
-            audience: audience.value,
-            serviceAccount: serviceAccount.value,
-          },
-        }
+export const importQueueChoice: Effect.Effect<ImportQueueChoice> = Effect.gen(
+  function* () {
+    const queue = yield* setting("IMPORT_QUEUE")
+    const audience = yield* setting("IMPORT_OIDC_AUDIENCE")
+    const serviceAccount = yield* setting("IMPORT_OIDC_SERVICE_ACCOUNT")
+    if (
+      Option.isSome(queue) &&
+      Option.isSome(audience) &&
+      Option.isSome(serviceAccount)
+    ) {
+      return {
+        kind: "cloudTasks" as const,
+        settings: {
+          queue: queue.value,
+          audience: audience.value,
+          serviceAccount: serviceAccount.value,
+        },
       }
-      const nodeEnv = yield* setting("NODE_ENV")
-      const cloudRun = yield* setting("K_SERVICE")
-      const vercel = yield* setting("VERCEL")
-      const local =
-        Option.getOrUndefined(nodeEnv) !== "production" &&
-        Option.isNone(cloudRun) &&
-        Option.isNone(vercel)
-      return local
-        ? { kind: "inProcess" as const }
-        : { kind: "disabled" as const }
-    })
-  ).pipe(Effect.orElseSucceed(() => ({ kind: "disabled" as const })))
+    }
+    const nodeEnv = yield* setting("NODE_ENV")
+    const cloudRun = yield* setting("K_SERVICE")
+    const vercel = yield* setting("VERCEL")
+    const local =
+      Option.getOrUndefined(nodeEnv) !== "production" &&
+      Option.isNone(cloudRun) &&
+      Option.isNone(vercel)
+    return local
+      ? { kind: "inProcess" as const }
+      : { kind: "disabled" as const }
+  }
+).pipe(Effect.orElseSucceed(() => ({ kind: "disabled" as const })))

@@ -1,5 +1,4 @@
 import { Config, Effect, Option, Redacted } from "effect"
-import { withCurrentEnv } from "../../shared/currentEnv"
 import { StorageConfigError } from "./errors"
 
 /** Lifetime of signed URLs when the caller does not set one. */
@@ -115,17 +114,13 @@ const optionalCredentials = (name: string) =>
 export const storageConfigFromEnv = (
   prefix = "GCS"
 ): Effect.Effect<StorageConfig, StorageConfigError> =>
-  withCurrentEnv(
-    Effect.gen(function* () {
-      const bucket = yield* requiredString(`${prefix}_BUCKET`)
-      const projectId = yield* optionalString(`${prefix}_PROJECT_ID`)
-      const credentials = yield* optionalCredentials(
-        `${prefix}_CREDENTIALS_JSON`
-      )
-      return {
-        bucket,
-        ...(Option.isSome(projectId) ? { projectId: projectId.value } : {}),
-        ...(credentials !== undefined ? { credentials } : {}),
-      }
-    })
-  )
+  Effect.gen(function* () {
+    const bucket = yield* requiredString(`${prefix}_BUCKET`)
+    const projectId = yield* optionalString(`${prefix}_PROJECT_ID`)
+    const credentials = yield* optionalCredentials(`${prefix}_CREDENTIALS_JSON`)
+    return {
+      bucket,
+      ...(Option.isSome(projectId) ? { projectId: projectId.value } : {}),
+      ...(credentials !== undefined ? { credentials } : {}),
+    }
+  })
