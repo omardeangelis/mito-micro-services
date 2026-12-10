@@ -43,6 +43,46 @@ describe("the rules of the sanitization", () => {
     }
   })
 
+  it("make every reference to an identifier follow its pseudonym", () => {
+    const tables = (Object.values(schema) as unknown[])
+      .filter((value): value is PgTable => is(value, PgTable))
+      .map((table) => getTableConfig(table))
+    const references = tables.flatMap(({ name, foreignKeys }) =>
+      foreignKeys.flatMap((fk) => {
+        const { columns, foreignColumns, foreignTable } = fk.reference()
+        return columns.map((column, i) => ({
+          from: `${name}.${column.name}`,
+          to: `${getTableConfig(foreignTable).name}.${foreignColumns[i]!.name}`,
+        }))
+      })
+    )
+    const rule = (key: string) => {
+      const [table, column] = key.split(".") as [string, string]
+      return TABLES[table]?.columns?.[column]
+    }
+    const toIdentifiers = references.filter(
+      ({ to }) => rule(to) === "identifier"
+    )
+    expect(toIdentifiers).toEqual([
+      {
+        from: "customers_to_pratiche.pratica_id",
+        to: "mito-deutsche_practices.pratica_id",
+      },
+    ])
+    for (const { from, to } of toIdentifiers) {
+      expect(rule(from), from).toBe(`follows:${to}`)
+    }
+    // And a follower follows an identifier, whose table has a key
+    for (const [table, { columns }] of Object.entries(TABLES)) {
+      for (const [column, kind] of Object.entries(columns ?? {})) {
+        if (!kind.startsWith("follows:")) continue
+        const target = kind.slice("follows:".length)
+        expect(rule(target), `${table}.${column}`).toBe("identifier")
+        expect(TABLES[target.split(".")[0]!]?.key).toBeDefined()
+      }
+    }
+  })
+
   it("stop on a column they don't know", () => {
     const columns = new Set([
       ...schemaColumns(),

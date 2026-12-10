@@ -9,14 +9,17 @@ import type postgres from "postgres"
 // - unless the client allows the real data (`pseudonymize: false`): the
 //   customers' personal data become pseudonyms, the same value giving the same
 //   pseudonym within a copy (a per-copy secret key, never stored, so nobody
-//   can rebuild the originals by trying names or phone numbers). Volumes,
-//   amounts, states, dates and IDs stay as they are. The CRM's staff (users,
-//   operators) keep their real names and emails, to log in.
+//   can rebuild the originals by trying names or phone numbers). The
+//   lender's identifiers (the client code, the practice number) get a keyed
+//   permutation of their own shape, so they stay unique and the references
+//   follow them; birth dates keep their year. Volumes, amounts, states, the
+//   other dates and the CRM's own IDs stay as they are. The CRM's staff
+//   (users, operators) keep their real names and emails, to log in.
 // Every column of the public schema must be classified here: a column the
 // rules don't know stops the copy (`unclassifiedColumns`), and a test checks
 // the Drizzle schema against them.
 
-export const SANITIZE_VERSION = 1
+export const SANITIZE_VERSION = 2
 
 /** The pseudonym a personal column gets. */
 export type Pseudonym =
@@ -29,9 +32,19 @@ export type Pseudonym =
   | "phone"
   | "address"
   | "note"
+  /** An identifier of the lender: a keyed permutation of its own shape. */
+  | "identifier"
+  /** `unique_hash`: md5 of `temp_id` and `id`, recomputed from the new code. */
+  | "uniqueHash"
+  /** The same year, another day. */
+  | "birthDate"
 
-/** keep: copied as it is; credential: always NULL; else its pseudonym. */
-export type ColumnRule = "keep" | "credential" | Pseudonym
+/**
+ * keep: copied as it is; credential: always NULL; follows: a reference to an
+ * identifier, which gets the same pseudonym; else its pseudonym.
+ */
+export type ColumnRule =
+  "keep" | "credential" | Pseudonym | `follows:${string}.${string}`
 
 export type TableRule = {
   /** Emptied always (credentials), or only with the pseudonymization. */
@@ -57,7 +70,7 @@ export const TABLES: Record<string, TableRule> = {
         "id",
         // the seat of the lender the client belongs to, not an address
         "sede",
-        "birthday_date",
+        // the age stays as it is: the birth date keeps its year
         "age",
         // the town and the province stay for the analyses: only the street
         // and number become a pseudonym
@@ -65,9 +78,6 @@ export const TABLES: Record<string, TableRule> = {
         "comune",
         "provincia",
         "blacklist_status",
-        // the lender's client code and its hash (md5 of it and the id)
-        "temp_id",
-        "unique_hash",
         "file_name",
         "reddito",
         "occupazione",
@@ -88,6 +98,11 @@ export const TABLES: Record<string, TableRule> = {
       email: "email",
       phone_number: "phone",
       address: "address",
+      birthday_date: "birthDate",
+      // the lender's client code (NDG, CLIENTE of the imports) and the hash
+      // the import builds from it and the id (createHashForCustomer)
+      temp_id: "identifier",
+      unique_hash: "uniqueHash",
     },
   },
   // The notes of the customer card: free text
@@ -194,39 +209,47 @@ export const TABLES: Record<string, TableRule> = {
   [t("chat")]: { columns: keep("id", "send_date", "is_read") },
   chat_to_operator: { columns: keep("chat_id", "operator_id") },
   customers_to_pratiche: {
-    columns: keep("customer_id", "pratica_id", "customer_role"),
+    columns: {
+      ...keep("customer_id", "customer_role"),
+      pratica_id: "follows:mito-deutsche_practices.pratica_id",
+    },
   },
   // The practices: amounts, dates and the lender's network (points of sale,
   // dealers, sub-agents), no data of the customers
   [t("practices")]: {
-    columns: keep(
-      "id",
-      "pratica_id",
-      "region",
-      "des_punto_vendita",
-      "des_convenzionato",
-      "subagente",
-      "importo_finanziato",
-      "importo_erogato",
-      "rate_totali",
-      "importo_rata",
-      "rate_pagate",
-      "debito_residuo",
-      "data_liquidazione",
-      "data_estinzione",
-      "importo_richiesto",
-      "payment_method",
-      "tasso_pratica",
-      "state",
-      "is_wave",
-      "file_name",
-      "created_at",
-      "updated_at",
-      "last_import_update",
-      "product_id",
-      "operator_id",
-      "chat_id"
-    ),
+    // the identity: pratica_id, the primary key, changes
+    key: "id",
+    columns: {
+      // the lender's practice number (PRATICA of the imports)
+      pratica_id: "identifier",
+      ...keep(
+        "id",
+        "region",
+        "des_punto_vendita",
+        "des_convenzionato",
+        "subagente",
+        "importo_finanziato",
+        "importo_erogato",
+        "rate_totali",
+        "importo_rata",
+        "rate_pagate",
+        "debito_residuo",
+        "data_liquidazione",
+        "data_estinzione",
+        "importo_richiesto",
+        "payment_method",
+        "tasso_pratica",
+        "state",
+        "is_wave",
+        "file_name",
+        "created_at",
+        "updated_at",
+        "last_import_update",
+        "product_id",
+        "operator_id",
+        "chat_id"
+      ),
+    },
   },
   [t("products")]: {
     columns: keep(
@@ -411,10 +434,35 @@ const personalColumns = (columns: Columns, options: SanitizeOptions) =>
   options.pseudonymize
     ? columnsOf(
         columns,
-        (kind) => kind !== "keep" && kind !== "credential",
+        (kind) =>
+          kind !== "keep" &&
+          kind !== "credential" &&
+          !kind.startsWith("follows:"),
         options
       )
     : []
+
+/** The pseudonyms each row gets in one UPDATE of its table. */
+const ROW_PSEUDONYMS = (kind: ColumnRule) =>
+  kind !== "identifier" && kind !== "uniqueHash"
+
+/** The salt of an identifier's permutation, which its references share. */
+const identifierSalt = (table: string, column: string) =>
+  literal(`id:${table}.${column}`)
+
+/** The references to `table.column` the database has. */
+const followersOf = (columns: Columns, table: string, column: string) =>
+  Object.entries(TABLES).flatMap(([other, rule]) =>
+    Object.entries(rule.columns ?? {})
+      .filter(
+        ([col, kind]) =>
+          kind === `follows:${table}.${column}` && has(columns, other, col)
+      )
+      .map(([col]) => ({ table: other, column: col }))
+  )
+
+/** A prefix no identifier has: the first pass of the two below. */
+const PENDING = "E'\\x01'"
 
 // Lists of the pseudonyms: distinct, so a name is never kept by chance (pick
 // takes the next one when it would give back the original)
@@ -604,6 +652,70 @@ LANGUAGE sql STABLE AS $$
   SELECT 'Via ' || mito_copy.pick(${list(SURNAMES)}, v, 'address') || ' '
     || (1 + mito_copy.num(v, 'address.n') % 200)
 $$;
+
+-- An identifier of the same shape: each digit stays a digit, each upper or
+-- lower case ASCII letter a letter of the same case, anything else stays.
+-- The value is a number in the space of its shape (c values), mapped by
+-- n -> (n * a + b) mod c, with a and b from the key and the salt only: a
+-- bijection of the space (a = 1 + 130 t is prime to 2, 5 and 13, the factors
+-- of c), so two identifiers never get the same pseudonym and a reference
+-- gets the one of its target; with b odd and c even (every slot is 10 or 26
+-- values), n (a - 1) + b is odd, never 0 mod c: no identifier keeps its value.
+-- A value without letters or digits stays as it is
+CREATE FUNCTION mito_copy.permute(v text, salt text) RETURNS text
+LANGUAGE plpgsql STABLE AS $$
+DECLARE
+  n numeric := 0;
+  c numeric := 1;
+  a numeric;
+  b numeric;
+  ch text;
+  r text := '';
+BEGIN
+  FOR i IN 1..length(v) LOOP
+    ch := substr(v, i, 1);
+    IF ch BETWEEN '0' AND '9' THEN n := n * 10 + ascii(ch) - 48; c := c * 10;
+    ELSIF ch BETWEEN 'A' AND 'Z' THEN n := n * 26 + ascii(ch) - 65; c := c * 26;
+    ELSIF ch BETWEEN 'a' AND 'z' THEN n := n * 26 + ascii(ch) - 97; c := c * 26;
+    END IF;
+  END LOOP;
+  IF c = 1 THEN
+    RETURN v;
+  END IF;
+  a := 1 + 130 * (1 + mito_copy.num('a1', salt) * 268435456::numeric + mito_copy.num('a2', salt));
+  b := mod(2 * (mito_copy.num('b1', salt) * 268435456::numeric + mito_copy.num('b2', salt)) + 1, c);
+  n := mod(n * a + b, c);
+  FOR i IN REVERSE length(v)..1 LOOP
+    ch := substr(v, i, 1);
+    IF ch BETWEEN '0' AND '9' THEN r := chr(48 + mod(n, 10)::int) || r; n := trunc(n / 10);
+    ELSIF ch BETWEEN 'A' AND 'Z' THEN r := chr(65 + mod(n, 26)::int) || r; n := trunc(n / 26);
+    ELSIF ch BETWEEN 'a' AND 'z' THEN r := chr(97 + mod(n, 26)::int) || r; n := trunc(n / 26);
+    ELSE r := ch || r;
+    END IF;
+  END LOOP;
+  RETURN r;
+END
+$$;
+
+-- The same year and time of day, another day of that year (never the same),
+-- in the database's time zone, where the app reads the date
+CREATE FUNCTION mito_copy.birth_date(v timestamptz) RETURNS timestamptz
+LANGUAGE sql STABLE AS $$
+  SELECT (make_date(y, 1, 1)
+      + CASE WHEN d = old THEN (d + 1) % len ELSE d END
+      + local::time) AT TIME ZONE current_setting('TimeZone')
+  FROM (
+    SELECT local, y, old, len, mito_copy.num(v::text, 'birth') % len AS d
+    FROM (
+      SELECT local, y, extract(doy FROM local)::int - 1 AS old,
+        make_date(y + 1, 1, 1) - make_date(y, 1, 1) AS len
+      FROM (
+        SELECT v AT TIME ZONE current_setting('TimeZone') AS local,
+          extract(year FROM v AT TIME ZONE current_setting('TimeZone'))::int AS y
+      ) l
+    ) m
+  ) p
+$$;
 `
 
 /** The SQL of the pseudonym of `column`, in an UPDATE of its table. */
@@ -616,10 +728,11 @@ function pseudonymSql(
   const c = id(column)
   const value = (() => {
     switch (kind) {
+      // Trimmed, as full_name takes them: the same pseudonym in both
       case "firstName":
-        return `mito_copy.same_case(${c}, mito_copy.first_name(${c}))`
+        return `mito_copy.same_case(btrim(${c}), mito_copy.first_name(btrim(${c})))`
       case "surname":
-        return `mito_copy.same_case(${c}, mito_copy.surname(${c}))`
+        return `mito_copy.same_case(btrim(${c}), mito_copy.surname(btrim(${c})))`
       case "fullName": {
         const part = (col: string) =>
           has(columns, table, col) ? id(col) : "NULL"
@@ -638,6 +751,11 @@ function pseudonymSql(
         return `mito_copy.address(${c})`
       case "note":
         return `'Testo pseudonimizzato ' || substr(mito_copy.h(${c}, 'note'), 1, 8)`
+      case "birthDate":
+        return `mito_copy.birth_date(${c})`
+      case "identifier":
+      case "uniqueHash":
+        throw new Error(`${kind} is not a pseudonym of the row`)
     }
   })()
   // Empty stays empty: it holds nothing
@@ -659,11 +777,64 @@ export function snapshotSql(columns: Columns, options: SanitizeOptions) {
   return personalColumns(columns, options).flatMap(
     ({ table, rule, columns: found }) => [
       `CREATE TABLE mito_copy.${snapshotTable(table)} AS SELECT ${id(rule.key!)} AS mito_pk, ${found
-        .map(([column]) => `${hashOf(id(column))} AS ${id(column)}`)
+        .map(([column, kind]) =>
+          kind === "uniqueHash"
+            ? // Only the hashes the import built from the client code
+              `CASE WHEN ${id(column)} = ${importHash()} THEN ${id(column)} END AS ${id(column)}`
+            : `${hashOf(id(column))} AS ${id(column)}`
+        )
         .join(", ")} FROM public.${id(table)}`,
       `CREATE INDEX ON mito_copy.${snapshotTable(table)} (mito_pk)`,
     ]
   )
+}
+
+/** `unique_hash` as the import builds it: md5 of `temp_id`-`id`. */
+const importHash = (tempId?: string, prefix = "") =>
+  `md5(${tempId ?? `${prefix}"temp_id"`} || '-' || ${prefix}"id")`
+
+/**
+ * The identifiers, in two passes so that no unique key sees two equal values
+ * meanwhile: first the pseudonym behind a prefix, then without it. The
+ * references follow with the same permutation, and the foreign keys wait
+ * (`session_replication_role = replica`, which needs a superuser: the
+ * container of the copy); the checks then look for orphans.
+ */
+function identifierSql(columns: Columns, options: SanitizeOptions) {
+  const identifiers = personalColumns(columns, options).flatMap(
+    ({ table, columns: found }) =>
+      found
+        .filter(([, kind]) => kind === "identifier")
+        .map(([column]) => ({ table, column, found }))
+  )
+  if (identifiers.length === 0) return []
+  const first = (table: string, column: string, salt: string, extra = "") =>
+    `UPDATE public.${id(table)} SET ${id(column)} = ${PENDING} || mito_copy.permute(${id(column)}, ${salt})${extra} WHERE nullif(btrim(${id(column)}), '') IS NOT NULL`
+  const touched: { table: string; column: string }[] = []
+  const statements = identifiers.flatMap(({ table, column, found }) => {
+    const salt = identifierSalt(table, column)
+    // The import's hash, from the new client code
+    const hash = found.find(([, kind]) => kind === "uniqueHash")?.[0]
+    const extra =
+      hash && column === "temp_id"
+        ? `, ${id(hash)} = CASE WHEN ${id(hash)} = ${importHash()} THEN ${importHash(`mito_copy.permute("temp_id", ${salt})`)} ELSE ${id(hash)} END`
+        : ""
+    const followers = followersOf(columns, table, column)
+    touched.push({ table, column }, ...followers)
+    return [
+      first(table, column, salt, extra),
+      ...followers.map((f) => first(f.table, f.column, salt)),
+    ]
+  })
+  return [
+    "SET LOCAL session_replication_role = replica",
+    ...statements,
+    ...touched.map(
+      ({ table, column }) =>
+        `UPDATE public.${id(table)} SET ${id(column)} = substr(${id(column)}, 2) WHERE left(${id(column)}, 1) = ${PENDING}`
+    ),
+    "SET LOCAL session_replication_role = origin",
+  ]
 }
 
 /** The statements of the sanitization, in order: run them in one transaction. */
@@ -680,13 +851,20 @@ export function sanitizeSql(columns: Columns, options: SanitizeOptions) {
           .map(([column]) => `${id(column)} IS NOT NULL`)
           .join(" OR ")}`
     ),
-    ...personalColumns(columns, options).map(
-      ({ table, columns: found }) =>
-        `UPDATE public.${id(table)} SET ${found
-          .map(([column, kind]) =>
-            pseudonymSql(kind as Pseudonym, column, columns, table)
-          )
-          .join(", ")}`
+    ...identifierSql(columns, options),
+    ...personalColumns(columns, options).flatMap(
+      ({ table, columns: found }) => {
+        const row = found.filter(([, kind]) => ROW_PSEUDONYMS(kind))
+        return row.length > 0
+          ? [
+              `UPDATE public.${id(table)} SET ${row
+                .map(([column, kind]) =>
+                  pseudonymSql(kind as Pseudonym, column, columns, table)
+                )
+                .join(", ")}`,
+            ]
+          : []
+      }
     ),
   ]
 }
@@ -716,8 +894,23 @@ export function verificationSql(columns: Columns, options: SanitizeOptions) {
         found.flatMap(([column, kind]) => {
           const now = hashOf(`t.${id(column)}`)
           const before = `mito_copy.${snapshotTable(table)}`
+          const join = `public.${id(table)} t JOIN ${before} b ON b.mito_pk = t.${id(rule.key!)}`
+          if (kind === "uniqueHash") {
+            return [
+              `SELECT ${literal(`dal codice originale: ${table}.${column}`)}, count(*)::int FROM ${join} WHERE t.${id(column)} = b.${id(column)}`,
+              `SELECT ${literal(`non ricalcolato: ${table}.${column}`)}, count(*)::int FROM ${join} WHERE b.${id(column)} IS NOT NULL AND t.${id(column)} <> ${importHash(undefined, "t.")}`,
+            ]
+          }
+          const orphans =
+            kind === "identifier"
+              ? followersOf(columns, table, column).map(
+                  (f) =>
+                    `SELECT ${literal(`orfani: ${f.table}.${f.column}`)}, count(*)::int FROM public.${id(f.table)} r WHERE r.${id(f.column)} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.${id(table)} p WHERE p.${id(column)} = r.${id(f.column)})`
+                )
+              : []
           return [
-            `SELECT ${literal(`uguale a prima: ${table}.${column}`)}, count(*)::int FROM public.${id(table)} t JOIN ${before} b ON b.mito_pk = t.${id(rule.key!)} WHERE ${now} = b.${id(column)}`,
+            ...orphans,
+            `SELECT ${literal(`uguale a prima: ${table}.${column}`)}, count(*)::int FROM ${join} WHERE ${now} = b.${id(column)}`,
             ...(UNIQUE_PSEUDONYMS.includes(kind as Pseudonym)
               ? [
                   `SELECT ${literal(`valore originale: ${table}.${column}`)}, count(*)::int FROM public.${id(table)} t WHERE ${now} IN (SELECT b.${id(column)} FROM ${before} b WHERE b.${id(column)} IS NOT NULL)`,

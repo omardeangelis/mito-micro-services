@@ -2,8 +2,7 @@ import { randomBytes } from "node:crypto"
 import postgres from "postgres"
 import { describe, expect, it } from "vitest"
 import { localConnection } from "@mito/db/localDsn"
-import { extraDatabase, hasTestDatabase } from "@/test/pg"
-import { migrateDatabase } from "@/server/db/scripts/localDb"
+import { extraDatabase, hasTestDatabase, migrateExtra } from "@/test/pg"
 import {
   readOnlyStatus,
   setReadOnly,
@@ -16,7 +15,7 @@ import {
 describe.skipIf(!hasTestDatabase)("Supabase in sola lettura", () => {
   it("on makes the role's new sessions read-only and closes the open ones; off undoes it", async () => {
     const database = await extraDatabase()
-    await migrateDatabase(database.client)
+    await migrateExtra(database.client)
     const role = `mito_ro_${randomBytes(4).toString("hex")}`
     const password = randomBytes(12).toString("hex")
     await database.client.unsafe(

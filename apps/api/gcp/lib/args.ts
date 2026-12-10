@@ -47,7 +47,7 @@ export function copyProdToStagingArgs(
     )
   }
   if (values.rollback) {
-    if (values["print-sql"] || values["keep-customer-data"]) {
+    if (values["print-sql"] === true || values["keep-customer-data"] === true) {
       throw new Error(`--rollback va da solo\n${COPY_PROD_TO_STAGING_USAGE}`)
     }
     return { mode: "rollback" }
@@ -81,8 +81,8 @@ export function copySupabaseToProdArgs(
     },
     COPY_SUPABASE_TO_PROD_USAGE
   )
-  const instance = (values.instance as string | undefined)?.trim()
-  const bucket = (values["archive-bucket"] as string | undefined)
+  const instance = values.instance?.trim()
+  const bucket = values["archive-bucket"]
     ?.trim()
     .replace(/^gs:\/\//, "")
     .replace(/\/+$/, "")

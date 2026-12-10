@@ -8,6 +8,7 @@ import {
   statSync,
 } from "node:fs"
 import net from "node:net"
+import { finished } from "node:stream/promises"
 import { parseEnv } from "node:util"
 import postgres from "postgres"
 import type { EnvFiles, SupabaseDatabase } from "./supabase"
@@ -37,7 +38,11 @@ type RunOptions = {
   stdout?: NodeJS.WritableStream
 }
 
-/** Runs a command, its errors on the screen; fails on a non-zero exit. */
+/**
+ * Runs a command, its errors on the screen; fails on a non-zero exit, and on
+ * an error of the streams it reads from `stdin` or writes to `stdout` (a file
+ * that can't be read, a full disk), stopping the command.
+ */
 export function run(
   command: string,
   args: string[],
@@ -52,8 +57,20 @@ export function run(
         "inherit",
       ],
     })
-    if (stdin) createReadStream(stdin).pipe(child.stdin!)
-    if (stdout) child.stdout!.pipe(stdout)
+    const fail = (error: Error) => {
+      child.kill()
+      reject(error)
+    }
+    if (stdin) {
+      const input = createReadStream(stdin).on("error", fail)
+      // EPIPE when the command stops reading: its exit code says why
+      child.stdin!.on("error", () => undefined)
+      input.pipe(child.stdin!)
+    }
+    if (stdout) {
+      stdout.on("error", fail)
+      child.stdout!.pipe(stdout)
+    }
     child.on("error", reject)
     child.on("close", (code) =>
       code === 0
@@ -83,14 +100,38 @@ export function requireCommands(...commands: string[]) {
 }
 
 /**
- * Cleans up on Ctrl-C too: `finally` doesn't run when the process is killed.
- * `cleanup` must be synchronous.
+ * Runs a command and writes its output to `file` (mode 600), closed before it
+ * returns; on a failure the file is closed too, whatever it holds.
  */
-export function onInterrupt(cleanup: () => void) {
+export async function runToFile(
+  command: string,
+  args: string[],
+  file: string,
+  { env = {} }: { env?: Record<string, string> } = {}
+) {
+  const out = createWriteStream(file, { mode: 0o600 })
+  try {
+    await run(command, args, { env, stdout: out })
+    out.end()
+    await finished(out)
+  } finally {
+    out.destroy()
+  }
+}
+
+/**
+ * Cleans up on Ctrl-C too: `finally` doesn't run when the process is killed.
+ * `cleanup` may be async, and may run twice (here and in the script's own
+ * `finally`): make it idempotent.
+ */
+export function onInterrupt(cleanup: () => void | Promise<void>) {
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
-      cleanup()
-      process.exit(130)
+      console.error(`\n${signal}: pulizia prima di uscire`)
+      void Promise.resolve()
+        .then(cleanup)
+        .catch((error: unknown) => console.error((error as Error).message))
+        .finally(() => process.exit(130))
     })
   }
 }
@@ -119,8 +160,7 @@ export async function dumpSupabase(db: SupabaseDatabase, file: string) {
   const relay = await startRelay(db.directHost)
   const started = Date.now()
   try {
-    const out = createWriteStream(file, { mode: 0o600 })
-    await run(
+    await runToFile(
       "docker",
       [
         "run",
@@ -136,9 +176,9 @@ export async function dumpSupabase(db: SupabaseDatabase, file: string) {
         "--no-owner",
         "--no-privileges",
       ],
-      { env: { PGPASSWORD: db.password }, stdout: out }
+      file,
+      { env: { PGPASSWORD: db.password } }
     )
-    await new Promise<void>((resolve) => out.end(resolve))
   } finally {
     relay.close()
   }
@@ -181,7 +221,11 @@ export function readSecret(name: string) {
   ])
 }
 
-/** The Auth Proxy on 127.0.0.1:`port`, ready when it says so. */
+/**
+ * The Auth Proxy on 127.0.0.1:`port`, ready when it says so. In a process
+ * group of its own, so that a Ctrl-C doesn't stop it before the cleanup has
+ * used it (the swap's); stopped when the script exits.
+ */
 export async function startAuthProxy(instance: string, port: number) {
   const proxy = spawn(
     "cloud-sql-proxy",
@@ -193,8 +237,12 @@ export async function startAuthProxy(instance: string, port: number) {
       String(port),
       `${PROJECT}:${REGION}:${instance}`,
     ],
-    { stdio: ["ignore", "pipe", "pipe"] }
+    { stdio: ["ignore", "pipe", "pipe"], detached: true }
   )
+  const stop = () => {
+    if (proxy.exitCode === null && proxy.signalCode === null) proxy.kill()
+  }
+  process.once("exit", stop)
   try {
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(
@@ -214,10 +262,10 @@ export async function startAuthProxy(instance: string, port: number) {
       )
     })
   } catch (error) {
-    proxy.kill()
+    stop()
     throw error
   }
-  return { stop: () => proxy.kill() }
+  return { stop }
 }
 
 /** A connection to `database` through the Auth Proxy, as mito_app. */

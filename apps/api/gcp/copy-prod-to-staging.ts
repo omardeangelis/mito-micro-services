@@ -52,17 +52,14 @@
 // credential reaches the screen, a command line or a file.
 import { execFileSync, spawnSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { createWriteStream, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { Effect } from "effect"
 import postgres from "postgres"
 import { applyMigrations } from "@mito/db/migrate"
-import {
-  compareFingerprints,
-  fingerprint,
-} from "../../../src/server/db/scripts/copyCheck"
+import { compareFingerprints, fingerprint } from "@mito/db/fingerprint"
 import { copyProdToStagingArgs } from "./lib/args"
 import {
   connectInstance,
@@ -78,13 +75,16 @@ import {
   requireCommands,
   restoreToInstance,
   run,
+  runToFile,
   startAuthProxy,
 } from "./lib/copy"
 import {
   copyName,
   latestPrevious,
   previousName,
+  recoverSwap,
   rolledBackName,
+  type Swap,
   swapDatabases,
 } from "./lib/databaseSwap"
 import {
@@ -111,7 +111,34 @@ const seconds = (since: number) => Math.round((Date.now() - since) / 1000)
 let folder: string | undefined
 let container: string | undefined
 let proxy: { stop: () => void } | undefined
-const cleanup = () => {
+/** The swap under way, for a Ctrl-C in the middle of it. */
+let swapping: { swap: Swap; password: string } | undefined
+let cleaning: Promise<void> | undefined
+const cleanup = () => (cleaning ??= cleanUp())
+
+async function cleanUp() {
+  if (swapping) {
+    const { swap, password } = swapping
+    swapping = undefined
+    const server = connectInstance(PROXY_PORT, password, "postgres")
+    try {
+      const state = await recoverSwap(server, swap)
+      console.error(
+        {
+          prima: `Scambio interrotto prima di cambiare i nomi: ${swap.live} è com'era e riprende le connessioni`,
+          rimesso: `Scambio interrotto a metà: ${swap.live} rimesso al suo posto, riprende le connessioni`,
+          fatto: `Lo scambio era già fatto: ${swap.live} è la copia, il database di prima è ${swap.out}`,
+          assente: `Né ${swap.live} né ${swap.out} esistono: controllare a mano (SELECT datname FROM pg_database)`,
+        }[state]
+      )
+    } catch (error) {
+      console.error(
+        `${swap.live} non è stato riaperto (${(error as Error).message}): come mito_app, ALTER DATABASE "${swap.live}" CONNECTION LIMIT -1`
+      )
+    } finally {
+      await server.end({ timeout: 1 })
+    }
+  }
   if (container) {
     spawnSync("docker", ["rm", "--force", "--volumes", container], {
       stdio: "ignore",
@@ -124,6 +151,20 @@ const cleanup = () => {
   folder = undefined
 }
 onInterrupt(cleanup)
+
+/** The swap, recoverable by a Ctrl-C while it runs. */
+async function swapOnStaging(
+  server: postgres.Sql,
+  swap: Swap,
+  password: string
+) {
+  swapping = { swap, password }
+  try {
+    await swapDatabases(server, swap)
+  } finally {
+    swapping = undefined
+  }
+}
 
 /** The sanitization's SQL, for a database with every classified column. */
 function printSql(pseudonymize: boolean) {
@@ -233,7 +274,7 @@ async function rollback() {
     const previous = latestPrevious(names.map(({ datname }) => datname))
     if (!previous) throw new Error("Nessun database mito_prev_* da rimettere")
     const out = rolledBackName(utcStamp(new Date()))
-    await swapDatabases(server, { live: "mito", out, in: previous })
+    await swapOnStaging(server, { live: "mito", out, in: previous }, password)
     console.log(
       `Staging di nuovo su ${previous} (ora mito); la copia tolta è ${out}`
     )
@@ -258,9 +299,12 @@ async function copy(pseudonymize: boolean) {
 
   // 2. The TimeZone of the source
   const source = connectSupabase(db)
-  const timeZone = await databaseSettings(source)
-    .then(timeZoneSetting)
-    .finally(() => source.end())
+  let timeZone: string | undefined
+  try {
+    timeZone = timeZoneSetting(await databaseSettings(source))
+  } finally {
+    await source.end()
+  }
   const setTimeZone = (database: string) =>
     timeZone
       ? `ALTER DATABASE "${database}" SET TimeZone = ${literal(timeZone)}`
@@ -332,8 +376,7 @@ async function copy(pseudonymize: boolean) {
 
     // 6. The sanitized dump into a new database of staging
     const clean = path.join(folder, "sanitized.dump")
-    const out = createWriteStream(clean, { mode: 0o600 })
-    await run(
+    await runToFile(
       "docker",
       [
         "exec",
@@ -348,9 +391,8 @@ async function copy(pseudonymize: boolean) {
         "--no-privileges",
         "mito",
       ],
-      { stdout: out }
+      clean
     )
-    await new Promise<void>((resolve) => out.end(resolve))
 
     const name = copyName(stamp)
     proxy = await startAuthProxy(INSTANCE, PROXY_PORT)
@@ -397,11 +439,11 @@ async function copy(pseudonymize: boolean) {
   const previous = previousName(stamp)
   const staging = connectInstance(PROXY_PORT, appPassword, "postgres")
   try {
-    await swapDatabases(staging, {
-      live: "mito",
-      out: previous,
-      in: copyName(stamp),
-    })
+    await swapOnStaging(
+      staging,
+      { live: "mito", out: previous, in: copyName(stamp) },
+      appPassword
+    )
   } finally {
     await staging.end()
   }
@@ -457,5 +499,5 @@ try {
   console.error((error as Error).message)
   process.exitCode = 1
 } finally {
-  cleanup()
+  await cleanup()
 }

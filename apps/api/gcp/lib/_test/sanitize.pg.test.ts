@@ -16,10 +16,17 @@ import { chat, messages } from "@mito/db/schema/chat"
 import { customers } from "@mito/db/schema/customers"
 import { importUpload, importUploadPart } from "@mito/db/schema/importRun"
 import { operators } from "@mito/db/schema/operators"
+import { practices } from "@mito/db/schema/pratiche"
+import { customerToPratica } from "@mito/db/schema/relations/customerToPratica"
+import { createHashForCustomer } from "@mito/domain/utils/customerHash"
 import { alert, task } from "@mito/db/schema/task"
 import { fiscalCodeRegex } from "@mito/domain/constants/regex"
-import { extraDatabase, hasTestDatabase, reconnect } from "@/test/pg"
-import { migrateDatabase } from "@/server/db/scripts/localDb"
+import {
+  extraDatabase,
+  hasTestDatabase,
+  migrateExtra,
+  reconnect,
+} from "@/test/pg"
 import {
   classifiedColumns,
   databaseColumns,
@@ -45,10 +52,14 @@ type Customer = {
   comune: string | null
   reddito: string | null
   temp_id: string
+  unique_hash: string
   birthday_date: Date | null
 }
 
-const REAL: Omit<Customer, "temp_id" | "birthday_date" | "reddito">[] = [
+const REAL: Omit<
+  Customer,
+  "temp_id" | "unique_hash" | "birthday_date" | "reddito"
+>[] = [
   {
     id: "c1",
     fullname: "MARIO ROSSI",
@@ -65,7 +76,8 @@ const REAL: Omit<Customer, "temp_id" | "birthday_date" | "reddito">[] = [
     id: "c2",
     fullname: "Anna Rossi",
     name: "Anna",
-    surname: "ROSSI",
+    // Trimmed: the same pseudonym as c1's
+    surname: "ROSSI ",
     fiscal_code: "RSSNNA85M41F205X",
     vat_code: "01234567890",
     email: "anna@rossi.it",
@@ -91,7 +103,7 @@ const REAL: Omit<Customer, "temp_id" | "birthday_date" | "reddito">[] = [
 /** A migrated database with personal data, credentials and an import upload. */
 async function seeded() {
   const database = await extraDatabase()
-  await migrateDatabase(database.client)
+  await migrateExtra(database.client)
   const db = drizzle(database.client)
   await db.insert(users).values([
     { id: "u1", email: "leonardo@dbmito.it", name: "Leonardo", role: "ADMIN" },
@@ -152,13 +164,35 @@ async function seeded() {
       address: c.address,
       comune: c.comune,
       reddito: "25000.50",
-      birthdayDate: new Date("1980-01-01T00:00:00Z"),
-      tempID: `T${i}`,
-      uniqueHash: `H${i}`,
+      birthdayDate: new Date(`198${i}-01-01T09:30:00Z`),
+      tempID: `NDG-00${i}7a`,
+      // The import's hash for c1 and c2, another for c3 (a customer created
+      // by hand gets a nanoid)
+      uniqueHash:
+        i < 2
+          ? createHashForCustomer({ id: c.id, tempID: `NDG-00${i}7a` })
+          : `H${i}`,
       source: "inbound" as const,
       chatId: conversation!.id,
     }))
   )
+  await db.insert(practices).values(
+    ["P-1001", "P-1002"].map((praticaId) => ({
+      praticaId,
+      importoFinanziato: "10000",
+      importoErogato: "9000",
+      rateTotali: 60,
+      importoRata: "180",
+      ratePagate: 12,
+      dataLiquidazione: new Date("2024-05-01T00:00:00Z"),
+      state: "Liquidata" as const,
+    }))
+  )
+  await db.insert(customerToPratica).values([
+    { customerId: "c1", praticaId: "P-1001", customerRole: "Intestatario" },
+    { customerId: "c2", praticaId: "P-1001", customerRole: "Coobbligato" },
+    { customerId: "c2", praticaId: "P-1002", customerRole: "Intestatario" },
+  ])
   await db.insert(messages).values({
     operatorId: operator!.id,
     chatId: conversation!.id,
@@ -201,8 +235,14 @@ async function copyOf(source: Awaited<ReturnType<typeof seeded>>) {
 const customerRows = (sql: postgres.Sql) =>
   sql<Customer[]>`
     SELECT id, fullname, name, surname, fiscal_code, vat_code, email,
-      phone_number, address, comune, reddito::text AS reddito, temp_id, birthday_date
+      phone_number, address, comune, reddito::text AS reddito, temp_id,
+      unique_hash, birthday_date
     FROM "mito-deutsche_customers" ORDER BY id`
+
+const practiceLinks = (sql: postgres.Sql) =>
+  sql<{ customer_id: string; pratica_id: string }[]>`
+    SELECT customer_id, pratica_id FROM customers_to_pratiche
+    ORDER BY customer_id, customer_role`
 
 const count = async (sql: postgres.Sql, table: string) => {
   const [row] = await sql.unsafe<{ n: number }[]>(
@@ -224,25 +264,47 @@ describe.skipIf(!hasTestDatabase)("sanitizeDatabase", () => {
     expect(result.counts["public.mito-deutsche_customers"]).toBe(3)
 
     const after = await customerRows(client)
-    // IDs, amounts, dates, towns and the lender's code stay
+    // The CRM's IDs, amounts and towns stay
     expect(
-      after.map(({ id, comune, reddito, temp_id, birthday_date }) => ({
-        id,
-        comune,
-        reddito,
-        temp_id,
-        birthday_date,
-      }))
+      after.map(({ id, comune, reddito }) => ({ id, comune, reddito }))
     ).toEqual(
-      before.map(({ id, comune, reddito, temp_id, birthday_date }) => ({
-        id,
-        comune,
-        reddito,
-        temp_id,
-        birthday_date,
-      }))
+      before.map(({ id, comune, reddito }) => ({ id, comune, reddito }))
     )
     const [c1, c2, c3] = [...after] as [Customer, Customer, Customer]
+    // The lender's client code: another one of its shape, all distinct
+    for (const [i, c] of after.entries()) {
+      expect(c.temp_id).toMatch(/^[A-Z]{3}-\d{4}[a-z]$/)
+      expect(c.temp_id).not.toBe(before[i]!.temp_id)
+    }
+    expect(new Set(after.map((c) => c.temp_id)).size).toBe(3)
+    // The import's hash follows it; another hash stays
+    expect(c1.unique_hash).toBe(
+      createHashForCustomer({ id: "c1", tempID: c1.temp_id })
+    )
+    expect(c2.unique_hash).toBe(
+      createHashForCustomer({ id: "c2", tempID: c2.temp_id })
+    )
+    expect(c3.unique_hash).toBe("H2")
+    // The birth date keeps its year, not its day
+    for (const [i, c] of after.entries()) {
+      expect(new Date(c.birthday_date!).getUTCFullYear()).toBe(1980 + i)
+      expect(c.birthday_date).not.toEqual(before[i]!.birthday_date)
+    }
+    // The practice numbers: another of their shape, the links follow them
+    const numbers = await client<{ pratica_id: string }[]>`
+      SELECT pratica_id FROM "mito-deutsche_practices" ORDER BY id`
+    expect(numbers.map((p) => p.pratica_id)).toEqual([
+      expect.stringMatching(/^[A-Z]-\d{4}$/),
+      expect.stringMatching(/^[A-Z]-\d{4}$/),
+    ])
+    expect(numbers.map((p) => p.pratica_id)).not.toContain("P-1001")
+    expect(numbers.map((p) => p.pratica_id)).not.toContain("P-1002")
+    const [p1, p2] = numbers.map((p) => p.pratica_id)
+    expect(await practiceLinks(client)).toEqual([
+      { customer_id: "c1", pratica_id: p1 },
+      { customer_id: "c2", pratica_id: p2 },
+      { customer_id: "c2", pratica_id: p1 },
+    ])
     for (const column of [
       "fullname",
       "name",
@@ -436,6 +498,10 @@ describe.skipIf(!hasTestDatabase)("sanitizeDatabase", () => {
       "uguale a prima: mito-deutsche_customers.phone_number": 2,
       "valore originale: mito-deutsche_customers.phone_number": 2,
       "uguale a prima: mito-deutsche_customers.address": 2,
+      "uguale a prima: mito-deutsche_customers.birthday_date": 3,
+      "uguale a prima: mito-deutsche_customers.temp_id": 3,
+      "dal codice originale: mito-deutsche_customers.unique_hash": 2,
+      "uguale a prima: mito-deutsche_practices.pratica_id": 2,
       "uguale a prima: mito-deutsche_messages.content": 1,
       "uguale a prima: mito-deutsche_alert.message": 1,
     })

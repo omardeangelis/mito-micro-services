@@ -72,9 +72,12 @@ try {
 
   // 1. The TimeZone of the source
   const source = connectSupabase(db)
-  const timeZone = await databaseSettings(source)
-    .then(timeZoneSetting)
-    .finally(() => source.end())
+  let timeZone: string | undefined
+  try {
+    timeZone = timeZoneSetting(await databaseSettings(source))
+  } finally {
+    await source.end()
+  }
   console.log(
     timeZone
       ? `TimeZone del database di produzione: ${timeZone}`
