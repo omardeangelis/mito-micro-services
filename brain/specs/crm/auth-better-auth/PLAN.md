@@ -8,13 +8,13 @@ links:
   - "[[specs/crm/gestione-operatori/SPEC]]"
   - "[[domains/crm/flows/accesso-utente-disattivato]]"
 created: 2026-10-26
-updated: 2026-10-26
+updated: 2026-12-10
 ---
 
 # Plan: Login e sessione su better-auth, contesto tRPC su Effect (passo 8)
 
 **Spec:** [[specs/crm/auth-better-auth/SPEC]], 2026-10-26: 31 criteri, le 7 domande decise da Leonardo.
-**Status:** In corso: PR A (#96) e B (#97) aperte in draft il 2026-10-26; C1 (T3–T6) fatta il 2026-10-26, in PR draft.
+**Status:** In corso: PR A (#96) e B (#97) aperte in draft il 2026-10-26; C1 (T3–T6) fatta il 2026-10-26, in PR draft. PR D (T11) in `dev` con la [PR #166](https://github.com/omardeangelis/mito-micro-services/pull/166) del 2026-12-10, **prima di G2**, per decisione di Leonardo: G2 si fa sullo staging finale. Restano G2, T13, G3 e la E (T12).
 - **Verifica del piano:** DO NOT SHIP, 1 blocker, 7 major, 7 minor, corretti (§15).
 **Generato:** 2026-10-26 con `create-plan`: grill senza domande nuove (le decisioni di prodotto sono nella spec, quelle tecniche sono qui sotto, D1–D14, e Leonardo le rivede col piano), ricerca su better-auth 1.7.13 (§7), task graph, tdd, verifica del piano.
 **Baseline:** `origin/dev` a `f13ba06`.
@@ -60,7 +60,7 @@ Decisioni tecniche (da rivedere con il piano):
 | D3 | Il controllo dei disattivati sta nella nostra `readSession`, non in un hook di better-auth | Un solo punto per Next.js e backend, indipendente da come better-auth gestisce la cache; la cache del cookie si spegne comunque (`session.cookieCache.enabled: false`) |
 | D4 | Tabelle nuove `mito-deutsche_auth_session`, `_auth_account`, `_auth_verification`; su `mito-deutsche_user` si aggiungono `email_confirmed` (boolean, default false), `created_at`, `updated_at` (timestamptz, default now()), mappate con `fields`. Gli utenti che esistono già hanno `email_confirmed = true` | `account` di NextAuth ha una chiave composta senza `id`, che better-auth vuole; tabelle nuove lasciano quelle vecchie intatte per il rollback; la migrazione solo aggiunge (AGENTS.md). Con `emailVerified` falso il magic link chiama `revokeUnprovenAccountAccess`, che cancella account e sessioni dell'utente (`plugins/magic-link/index.mjs:192-196`): gli utenti di oggi sono già stati ammessi (Azure o link via email), quindi valgono come confermati |
 | D5 | Gli account Azure si copiano con una migrazione di soli dati (`drizzle-kit generate --custom`, separata da quella dello schema, così la procedura "cancella e rigenera" di AGENTS.md non la perde): `providerId = 'microsoft'`, `accountId = oid` letto dall'`id_token` salvato, con una decodifica che salta i token malformati (controllo con regex e funzione con `EXCEPTION`), `ON CONFLICT DO NOTHING`. La stessa copia si ripete nella C2, per gli account nati con NextAuth fra la B e la C2 | NextAuth salva `sub` come id, better-auth usa `oid` (§7): senza la copia nessun account resterebbe collegato (AC2). L'`id_token` salvato ha già l'`oid` |
-| D6 | I token della tabella vecchia (`access_token`, `refresh_token`, `id_token`) si azzerano con una migrazione della PR D, dopo la prova su staging (G2) | AC31; finché la copia non è provata l'`id_token` è la sola fonte dell'`oid`. NextAuth non li usa, quindi il rollback resta possibile |
+| D6 | I token della tabella vecchia (`access_token`, `refresh_token`, `id_token`) si azzerano con una migrazione della PR D, dopo la prova su staging (G2). Il 2026-12-10 la D è andata in `dev` prima di G2, per decisione di Leonardo | AC31; finché la copia non è provata l'`id_token` è la sola fonte dell'`oid`. NextAuth non li usa, quindi il rollback resta possibile |
 | D7 | `account.accountLinking.enabled: false` più un hook `user.create.before` che rifiuta un'email già presente (con `lower`). La migrazione dei dati della B porta in minuscolo le email degli utenti esistenti, tranne quelle che collidono con un'altra in minuscolo (restano com'è e vengono rifiutate, come oggi) | AC3 e AC9: la colonna `email` non è unica, quindi senza l'hook better-auth creerebbe un secondo utente. better-auth cerca sempre l'email in minuscolo (`db/internal-adapter.mjs:583-588`): senza la normalizzazione un utente salvato con le maiuscole non entrerebbe più con il link. Gli utenti nuovi nascono con l'email in minuscolo: cambio da far vedere a Leonardo |
 | D8 | Utente e operatore nella stessa transazione: wrapper dell'adapter (`create` sul modello `user` dentro `transaction`), se l'hook `user.create.after` non gira nella transazione dell'insert (verifica in T3) | AC4 tutto o niente, come `createUserWithOperator` |
 | D9 | Superficie: un filtro nostro davanti all'handler, su Hono e in Next.js, che lascia passare solo i path della allowlist (anche quelli con parametri, che `disabledPaths` non copre: confronta il path esatto, `api/index.mjs:167-169`); tutto il resto 404. Un test enumera `auth.api` e fallisce su un path nuovo non classificato, e prova i path con parametri (`/reset-password/x`) | AC21, AC22, e un aggiornamento di better-auth non apre endpoint da solo |
@@ -111,6 +111,8 @@ G0 (piano approvato)
 └─ G3 (passaggio in prod) → PR E: T12
 Docs: T13 dopo la PR D (docs-maintenance, con pull prima)
 ```
+
+Il 2026-12-10 la PR D è andata in `dev` prima di G2 (decisione di Leonardo): G2 si fa sullo staging finale, che ha già la D.
 
 ## 9. Task
 
@@ -338,7 +340,7 @@ Tutto il codice nuovo, provato, ma non collegato a nessuna rotta né a `getServe
 #### G2: Prova su staging (AC30)
 - **depends_on**: [T10]
 - **location**: `https://staging-crm.dbmito.it`
-- **description**: Leonardo: login Azure con un utente vero, uso del CRM, login rifiutato di un disattivato. Va con le altre prove a fine migrazione, ma la PR D aspetta questa.
+- **description**: Leonardo: login Azure con un utente vero, uso del CRM, login rifiutato di un disattivato. Va con le altre prove a fine migrazione, sullo staging finale. Doveva precedere la PR D; il 2026-12-10 Leonardo ha deciso di unire la D prima (T11), quindi G2 prova anche la D.
 - **validation**: Leonardo conferma.
 - **status**: Planned
 - **log**:
@@ -353,11 +355,11 @@ Tutto il codice nuovo, provato, ma non collegato a nessuna rotta né a `getServe
 ### PR D: pulizia (branch `claude/auth-pulizia`, da `dev` dopo la C2)
 
 #### T11: Via NextAuth
-- **depends_on**: [G2]
+- **depends_on**: [T10] (era [G2]: la D è andata prima, decisione di Leonardo del 2026-12-10)
 - **location**: `package.json`, `packages/db/package.json`, `packages/db/src/schema/users.ts` (tipo `AdapterAccount`), `apps/api/build.mjs`, `src/middleware/auth.ts`, `packages/env/src/index.js`, `deploy-staging.sh`
 - **description**: togliere `next-auth`, `@auth/drizzle-adapter`, lo shim di build, `src/middleware/auth.ts`, `NEXTAUTH_SECRET` e `NEXTAUTH_URL`, l'alias `/api/auth/session` del backend, la cancellazione da `sessions` in `deactivate`. Una migrazione di soli dati azzera i token della tabella vecchia (D6, AC31). Lo schema Drizzle delle tabelle vecchie resta (le tabelle si tolgono con la E).
 - **validation**: `grep -rn "next-auth\|@auth/" src packages apps package.json pnpm-lock.yaml` vuoto (AC29); test della migrazione (token nulli); i quattro gate di CI.
-- **status**: Done, in PR draft, aspetta G2
+- **status**: Done: in `dev` con la [PR #166](https://github.com/omardeangelis/mito-micro-services/pull/166) del 2026-12-10, prima di G2 per decisione di Leonardo. Da qui il rollback a NextAuth non c'è più: i token della tabella vecchia sono azzerati (D6)
 - **log**: 2026-12-10: via `next-auth` e `@auth/drizzle-adapter` (root, `packages/db`, lockfile: solo righe tolte); via il plugin `cjs-default-interop` di `apps/api/build.mjs` (dopo next-auth ci passava solo `@supabase/supabase-js`, il cui `createClient` Node importa da sé), `src/middleware/auth.ts` (codice morto: Next.js legge solo `src/middleware.ts`), `NEXTAUTH_SECRET`/`NEXTAUTH_URL` da `@mito/env`, `.env.example` e dagli script di `apps/api/gcp/`, l'alias `/api/auth/session` (con il suo test e la riga di `api:smoke`), la cancellazione da `sessions` in `deactivate` (il test ora conta le sessioni di better-auth), `createUserWithOperator` di `services/auth/users.ts` (senza chiamanti; `matchUserEmail` resta), il tipo `AdapterAccount`; regola `next-auth` tolta da `apps/web/eslint.config.js`. Migrazione di soli dati `20261210014508_auth_tokens_null` (D6, AC31) con test; `authData.db.test.ts` migra fino alla precedente. Resta nel grep di AC29 solo il nome del cookie `__Secure-next-auth.session-token` nel test di AC20 (`apps/api/src/_test/auth.db.test.ts`), che è un cookie vecchio e non una dipendenza
 - **files edited/created**: `package.json`, `pnpm-lock.yaml`, `packages/db/package.json`, `packages/db/src/schema/users.ts`, `packages/db/migrations/20261210014508_auth_tokens_null.sql`, `packages/db/migrations/meta/{_journal.json,20261210014508_snapshot.json}`, `packages/env/src/index.js`, `packages/server/package.json`, `packages/server/src/services/auth/users.ts`, `packages/server/src/services/operator/deactivate.ts`, `packages/server/src/services/operator/_test/deactivate.db.test.ts`, `apps/api/build.mjs`, `apps/api/smoke.mjs`, `apps/api/src/app.ts`, `apps/api/src/_test/auth.db.test.ts`, `apps/api/gcp/{deploy-staging.sh,setup-staging.sh,load-staging-secrets.mjs}`, `apps/web/eslint.config.js`, `src/middleware/auth.ts` (tolto), `src/test/db.ts`, `src/server/db/_test/migrations/{authTokensNull,authData}.db.test.ts`, `.env.example`, `AGENTS.md`
 - **backlog_item_id**: n/a
@@ -419,7 +421,7 @@ Tutto il codice nuovo, provato, ma non collegato a nessuna rotta né a `getServe
 1. PR A (T1) e PR B (T2), in parallelo: file diversi.
 2. PR C1 (T3 → T4 → T4b → T4c → T5 ∥ T6).
 3. PR C2 (T7 → T8 → T9 → T10), dopo G1.
-4. G2, poi PR D (T11) e T13.
+4. PR D (T11, #166), prima di G2 per decisione di Leonardo (2026-12-10); poi G2 sullo staging finale e T13.
 5. Dopo la go/no-go: PR E (T12).
 
 Esecutori: T1, T10, T11, T13 sono meccanici (sub-agent Haiku, con verifica); T2 (migrazione) e T3–T9 (auth) restano a Opus, per le regole del progetto.

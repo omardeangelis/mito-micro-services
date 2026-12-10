@@ -24,7 +24,7 @@
 # Poi, a mano e in questo ordine:
 #   node apps/api/gcp/create-prod-db-user.mjs <istanza>
 #   sh apps/api/gcp/prod-db-access.sh <istanza>
-#   sh apps/api/gcp/login-prod.sh [--sendgrid]
+#   sh apps/api/gcp/login-prod.sh
 #   sh apps/api/gcp/storage-prod.sh <bucket>
 #   sh apps/api/gcp/setup-import-queue.sh prod
 #   sh apps/api/gcp/slack-webhook-prod.sh
