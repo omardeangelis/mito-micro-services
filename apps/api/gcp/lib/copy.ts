@@ -122,11 +122,19 @@ export async function runToFile(
 /**
  * Cleans up on Ctrl-C too: `finally` doesn't run when the process is killed.
  * `cleanup` may be async, and may run twice (here and in the script's own
- * `finally`): make it idempotent.
+ * `finally`): make it idempotent. Another Ctrl-C while it runs is ignored,
+ * so that it can't leave things half done (the swap's recovery waits up to
+ * 20 s).
  */
 export function onInterrupt(cleanup: () => void | Promise<void>) {
+  let cleaning = false
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.once(signal, () => {
+    process.on(signal, () => {
+      if (cleaning) {
+        console.error(`\n${signal}: pulizia in corso, attendere`)
+        return
+      }
+      cleaning = true
       console.error(`\n${signal}: pulizia prima di uscire`)
       void Promise.resolve()
         .then(cleanup)

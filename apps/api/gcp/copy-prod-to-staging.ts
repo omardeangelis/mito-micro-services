@@ -129,6 +129,9 @@ async function cleanUp() {
     swapping = undefined
     // The swap stops at its next statement: wait for it (a rename refused
     // takes up to 5 s), so that what follows sees where it stopped
+    console.error(
+      `Fermo lo scambio e rimetto ${swap.live} in servizio (fino a 20 s): non interrompere`
+    )
     abort.abort()
     await Promise.race([settled, sleep(20000)])
     const server = connectInstance(PROXY_PORT, password, "postgres")

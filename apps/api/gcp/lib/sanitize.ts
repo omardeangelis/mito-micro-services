@@ -689,20 +689,29 @@ $$;
 -- Fills the table m (old, new) with a pseudonym per value: draws again for
 -- the values whose pseudonym another value already has, or is an original
 -- value (its own included), until none is left; stops after 50 draws, when
--- a value has no letters or digits or its shape has no room left
+-- a value has no letters or digits or its shape has no room left. The
+-- conflicts are joins, on statistics taken each round and with the memory
+-- of a hash join (the default 4MB of work_mem makes a plan that takes
+-- minutes at 50k values), for this transaction only
 CREATE FUNCTION mito_copy.fill_map(m text, salt text) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
   draw int := 0;
   pending bigint;
 BEGIN
+  PERFORM set_config('work_mem', '64MB', true);
   LOOP
     EXECUTE format(
       'UPDATE %s SET new = mito_copy.shape(old, %L) WHERE new IS NULL',
       m, salt || ':' || draw);
+    EXECUTE format('ANALYZE %s', m);
+    -- A pseudonym that is an original value
     EXECUTE format(
-      'UPDATE %1$s t SET new = NULL WHERE t.new IN (SELECT old FROM %1$s)
-        OR EXISTS (SELECT 1 FROM %1$s o WHERE o.new = t.new AND o.old < t.old)',
+      'UPDATE %1$s t SET new = NULL FROM %1$s o WHERE o.old = t.new', m);
+    -- A pseudonym another value already has: the first one keeps it
+    EXECUTE format(
+      'UPDATE %1$s t SET new = NULL FROM %1$s o
+        WHERE o.new = t.new AND o.old < t.old',
       m);
     EXECUTE format('SELECT count(*) FROM %s WHERE new IS NULL', m)
       INTO pending;

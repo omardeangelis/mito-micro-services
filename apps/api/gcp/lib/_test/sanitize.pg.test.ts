@@ -323,6 +323,23 @@ describe.skipIf(!hasTestDatabase)("the identifiers' draws", () => {
     expect(new Set(steps).size).toBeGreaterThan(1)
   })
 
+  it("draw 100k codes in seconds", async () => {
+    const { client } = await extraDatabase()
+    // Codes of one shape, as the NDGs: 10^7 values, so some draws collide
+    const values = Array.from(
+      { length: 100_000 },
+      (_, i) => `C${String(i * 37).padStart(7, "0")}`
+    )
+    const started = Date.now()
+    const map = await drawn(client, values)
+    expect(Date.now() - started).toBeLessThan(30_000)
+    const pseudonyms = Object.values(map)
+    expect(pseudonyms).toHaveLength(values.length)
+    expect(new Set(pseudonyms).size).toBe(values.length)
+    const originals = new Set(values)
+    expect(pseudonyms.filter((p) => originals.has(p))).toEqual([])
+  }, 120_000)
+
   it("stop when a value can't get one", async () => {
     const { client } = await extraDatabase()
     await expect(
