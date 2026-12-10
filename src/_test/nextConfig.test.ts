@@ -144,7 +144,6 @@ describe("next.config.js", () => {
       SKIP_ENV_VALIDATION: undefined,
       VERCEL: "1",
       VERCEL_ENV: "production",
-      VERCEL_URL: "mito-micro-services.vercel.app",
       SUPABASE_DB_CONNECTION_STRING: "postgres://user@host/db",
       SUPABASE_MITO_PSW: "password",
       SUPABASE_KEY: "service-key",

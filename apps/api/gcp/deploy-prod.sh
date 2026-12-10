@@ -17,8 +17,9 @@
 # NEXT_PUBLIC_APP_ENV=staging, so @mito/env sees production with
 # VERCEL_ENV=production, and Sentry reports (apps/api/src/instrument.ts);
 # the frontend is https://crm.dbmito.it; one instance always on; the PROD_
-# secrets, which only the mito-crm-prod service account reads. No NEXTAUTH_*:
-# it needs PR D of auth-better-auth (#166), which drops NextAuth from @mito/env
+# secrets, which only the mito-crm-prod service account reads. No Supabase
+# keys (storage is GCS) and no SENTRY_AUTH_TOKEN (the build's only), as
+# packages/env/src/index.js allows
 set -e
 
 # Not decided yet (runbook, "Valori da definire"): the script stops until

@@ -6,8 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const VARIABLES = [
   "SUPABASE_DB_CONNECTION_STRING",
   "NODE_ENV",
-  "NEXTAUTH_SECRET",
-  "NEXTAUTH_URL",
   "AZURE_AD_CLIENT_ID",
   "AZURE_AD_CLIENT_SECRET",
   "AZURE_AD_TENANT_ID",
@@ -34,7 +32,6 @@ const VARIABLES = [
   "BACKEND_URL",
   "VERCEL",
   "VERCEL_ENV",
-  "VERCEL_URL",
   "APP_ENV",
   "GCS_BUCKET",
 ]
@@ -56,9 +53,6 @@ const BACKEND_PROD = {
   VERCEL_ENV: "production",
   NEXT_PUBLIC_SENTRY_DSN: "https://key@o1.ingest.sentry.io/1",
   GCS_BUCKET: "mito-crm-prod-storage",
-  // Until PR D of auth-better-auth (#166) drops NextAuth from the schema
-  NEXTAUTH_SECRET: "nextauth-secret",
-  NEXTAUTH_URL: "https://crm.dbmito.it",
 }
 
 beforeEach(() => {
