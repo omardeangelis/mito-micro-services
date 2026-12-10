@@ -7,6 +7,7 @@ import { customers } from "@mito/db/schema/customers"
 import { alert } from "@mito/db/schema/task"
 import { taskEventLog } from "@mito/db/schema/taskEventLog"
 import { type Db, type DbError, query } from "../../effect/db"
+import { instantOf } from "../../shared/sql"
 import {
   callResult,
   callsRegistryAt,
@@ -51,7 +52,7 @@ export const readCalls = Effect.fn("home.readCalls")(function* (
         outcome: sql<TaskStatus | null>`${callResult}`,
         at: taskEventLog.createdAt,
         origin: taskEventLog.origin,
-        deadline: alert.deadline,
+        deadline: instantOf(alert.deadline),
         message: alert.message,
       })
       .from(taskEventLog)

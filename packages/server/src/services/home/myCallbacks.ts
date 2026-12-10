@@ -10,6 +10,7 @@ import { operators } from "@mito/db/schema/operators"
 import { alert, task } from "@mito/db/schema/task"
 import { taskEventLog } from "@mito/db/schema/taskEventLog"
 import { type Db, type DbError, query } from "../../effect/db"
+import { instantOf } from "../../shared/sql"
 import {
   buildContactsOrder,
   buildContactsWhere,
@@ -96,7 +97,7 @@ export const listMyCallbacks = Effect.fn("home.listMyCallbacks")(function* ({
         },
         alert: {
           id: alert.id,
-          deadline: alert.deadline,
+          deadline: instantOf(alert.deadline),
           message: alert.message,
         },
       })

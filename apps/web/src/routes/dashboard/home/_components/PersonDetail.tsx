@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { useContactLinkClick } from "@/routes/dashboard/contatti/detail/useContactOverlay"
 import { listHref } from "@/routes/dashboard/contatti/_lib/listHref"
 import { formatNumber } from "../../import/wave/_lib/text"
+import { firstName } from "../_lib/team"
 
 /** The calls shown before «Mostra tutte» (AC29) */
 const CALLS_SHOWN = 8
@@ -72,7 +73,7 @@ function TodayCalls({ member }: { member: TeamMember }) {
     <Box title={`Chiamate di oggi · ${count}`}>
       {todayCalls.length === 0 ? (
         <p className="px-4 py-3 text-sm text-muted-foreground">
-          {member.name.split(" ")[0]} non ha ancora registrato chiamate oggi.
+          {firstName(member.name)} non ha ancora registrato chiamate oggi.
         </p>
       ) : (
         <>

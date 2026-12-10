@@ -439,6 +439,30 @@ describe("gli arretrati (AC29, D14)", () => {
         expect(overdue.rows[0]?.triedAt).toBeNull()
       })
   )
+
+  it.effect(
+    "un arretrato con l'anno sbagliato (24) non toglie il dettaglio al team: è il più vecchio",
+    () =>
+      Effect.gen(function* () {
+        const ada = yield* given(() => createOperator())
+        const bea = yield* given(() => createOperator())
+        const mistyped = yield* callbackOf(
+          ada.id,
+          new Date("0024-11-05T09:00:00.000Z")
+        )
+        yield* callbackOf(ada.id, YESTERDAY)
+        yield* callbackOf(bea.id, YESTERDAY)
+
+        const { overdue } = yield* rowOf(ada.id)
+
+        expect(overdue.total).toBe(2)
+        expect(overdue.rows.map(({ taskId }) => taskId)[0]).toBe(
+          mistyped.contact.id
+        )
+        expect(overdue.oldestDays).toBeGreaterThan(1)
+        expect((yield* rowOf(bea.id)).overdue.total).toBe(1)
+      })
+  )
 })
 
 describe("le chiamate di oggi (AC29, D14)", () => {
