@@ -28,8 +28,8 @@
 #   sh apps/api/gcp/storage-prod.sh <bucket>
 #   sh apps/api/gcp/setup-import-queue.sh prod
 #   sh apps/api/gcp/slack-webhook-prod.sh
-# I valori dei 5 secret PROD_SUPABASE_* / PROD_NEXT_PUBLIC_SUPABASE_URL /
-# PROD_NEXTAUTH_SECRET non li carica nessuno script di prod: come per lo
+# I valori dei 4 secret PROD_SUPABASE_*, PROD_NEXT_PUBLIC_SUPABASE_URL
+# non li carica nessuno script di prod: come per lo
 # staging (load-staging-secrets.mjs) li scrive Leonardo.
 set -e
 P=mito-crm
@@ -79,7 +79,7 @@ fi
 # I secret, solo nella regione, leggibili solo dal suo service account. I
 # secret del login, dello storage, della coda e di Slack li creano i loro script
 for name in SUPABASE_DB_CONNECTION_STRING SUPABASE_MITO_PSW SUPABASE_KEY \
-  NEXT_PUBLIC_SUPABASE_URL NEXTAUTH_SECRET; do
+  NEXT_PUBLIC_SUPABASE_URL; do
   if ! gcloud secrets describe PROD_$name --project=$P >/dev/null 2>&1; then
     gcloud secrets create PROD_$name --project=$P \
       --replication-policy=user-managed --locations=$R --labels=env=prod
