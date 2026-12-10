@@ -127,9 +127,9 @@ describe("import Standard sui dati che il CRM ha già", () => {
     Effect.gen(function* () {
       yield* importRows([{ PRODOTTO: null }])
 
-      expect(
-        (yield* Effect.promise(() => practice("000123")))?.productId
-      ).toBe("01")
+      expect((yield* Effect.promise(() => practice("000123")))?.productId).toBe(
+        "01"
+      )
     })
   )
 
@@ -224,7 +224,11 @@ describe("import Standard sui dati che il CRM ha già", () => {
         const rows: Cells[] = [
           {},
           { PRATICA: "000124", IMPORTO_FINANZIATO: "3.000,00" },
-          { PRATICA: "000125", CLIENTE: "5002", CODICE_FISCALE_CLI: "01234567890" },
+          {
+            PRATICA: "000125",
+            CLIENTE: "5002",
+            CODICE_FISCALE_CLI: "01234567890",
+          },
         ]
         yield* importRows(rows)
 

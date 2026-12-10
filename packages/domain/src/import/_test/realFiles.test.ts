@@ -87,9 +87,7 @@ describe("CAP", () => {
     { value: "00184", cap: "00184" },
     { value: 20121, cap: "20121" },
   ])("CAP $value → $cap", ({ value, cap }) => {
-    expect(
-      importable(standard({ CAP_CLIENTE: value })).customer.cap
-    ).toBe(cap)
+    expect(importable(standard({ CAP_CLIENTE: value })).customer.cap).toBe(cap)
     expect(importable(wave({ "CAP Residenza": value })).customer.cap).toBe(cap)
   })
 })

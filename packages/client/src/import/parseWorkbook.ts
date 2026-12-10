@@ -42,6 +42,12 @@ function utf8Text(buffer: ArrayBuffer): string | null {
 /** How the CSV pass writes every date cell: the one way the import reads. */
 const DATE_FORMAT = "m/d/yyyy"
 
+/** SheetJS's number formats, which its types leave as `any`. */
+const SSF = XLSX.SSF as {
+  is_date: (format: string) => boolean
+  format: (format: string, value: number) => string
+}
+
 /**
  * The text the CSV pass gives a number cell, where Excel's display misleads
  * the import; otherwise undefined, and the cell goes as Excel shows it.
@@ -56,8 +62,8 @@ const DATE_FORMAT = "m/d/yyyy"
 function csvText(cell: XLSX.CellObject): string | undefined {
   if (cell.t !== "n" || typeof cell.v !== "number") return undefined
   const format = typeof cell.z === "string" ? cell.z : undefined
-  if (format && XLSX.SSF.is_date(format)) {
-    return XLSX.SSF.format(DATE_FORMAT, cell.v)
+  if (format && SSF.is_date(format)) {
+    return SSF.format(DATE_FORMAT, cell.v)
   }
   if (Number.isSafeInteger(cell.v) && /e[+-]/i.test(cell.w ?? "")) {
     return String(cell.v)

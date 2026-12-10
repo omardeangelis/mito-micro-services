@@ -59,7 +59,9 @@ describe("codici lunghi in celle numeriche", () => {
   })
 
   test("un codice cliente di 13 cifre resta intero", () => {
-    const [row] = importable(standardFile(standardRow({ CLIENTE: 1234567890123 })))
+    const [row] = importable(
+      standardFile(standardRow({ CLIENTE: 1234567890123 }))
+    )
 
     expect(row!.customer.tempID).toBe("1234567890123")
   })
@@ -127,9 +129,7 @@ describe("date con un formato di Excel diverso da quello di sistema", () => {
     )
 
     expect(italian!.practice.ratePagate).toBe(system!.practice.ratePagate)
-    expect(italian!.practice.debitoResiduo).toBe(
-      system!.practice.debitoResiduo
-    )
+    expect(italian!.practice.debitoResiduo).toBe(system!.practice.debitoResiduo)
   })
 
   test("Wave: una data di estinzione dopo quest'anno resta nel suo secolo", () => {
@@ -169,7 +169,9 @@ describe("date con un formato di Excel diverso da quello di sistema", () => {
 
 describe("CAP in celle numeriche", () => {
   test("un CAP scritto come testo resta com'è", () => {
-    const [row] = importable(standardFile(standardRow({ CAP_CLIENTE: "00184" })))
+    const [row] = importable(
+      standardFile(standardRow({ CAP_CLIENTE: "00184" }))
+    )
 
     expect(row!.customer.cap).toBe("00184")
   })
@@ -184,7 +186,7 @@ describe("CAP in celle numeriche", () => {
 })
 
 describe("CSV", () => {
-  const csv = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer
+  const csv = (text: string) => new TextEncoder().encode(text).buffer
 
   test("un CSV con le date in formato ISO salva la data, non il giorno dell'import", () => {
     const row = standardRow({ DATA_LIQUIDAZIONE: "2024-03-05" })
