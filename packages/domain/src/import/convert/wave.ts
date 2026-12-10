@@ -10,6 +10,8 @@ import {
   capitalizeFirstLetterEachWord,
   emailToLowercase,
   getFiscalData,
+  readCap,
+  readCode,
   mergePraticaState,
   parseDecimal,
   standardizeSede,
@@ -42,7 +44,7 @@ export function wavePractice(
 ): PracticeWrite {
   const parsedPratica = praticaWaveParser(row, now)
   return {
-    praticaId: row["n° Pratica"]!.toString(),
+    praticaId: readCode(row["n° Pratica"]!),
     region: row.Region?.toString().trim(),
     desPuntoVendita: standardizeSede({ sede: row["Descrizione PdV"] }),
     desConvenzionato: null,
@@ -62,7 +64,7 @@ export function waveCustomer(
 ): ConvertedCustomer {
   const fiscalData = getFiscalData(row["Codice Fiscale"])
   return {
-    tempID: row["Codice NDG"]!.toString(),
+    tempID: readCode(row["Codice NDG"]!),
     fullName: capitalizeFirstLetterEachWord(
       `${row.Nome} ${row.Cognome}`.trim()
     ),
@@ -77,7 +79,7 @@ export function waveCustomer(
     address: capitalizeFirstLetterEachWord(
       row["Indirizzo di residenza"]?.toString().trim()
     ),
-    cap: row["CAP Residenza"]?.toString().trim(),
+    cap: readCap(row["CAP Residenza"]),
     comune: capitalizeFirstLetterEachWord(
       row["Comune di residenza"]?.toString().trim()
     ),
@@ -140,7 +142,9 @@ function praticaWaveParser(row: WaveRow, now: Date): ParsedPratica {
       )
         .toString()
         .trim()
-    : "01"
+    : // A new practice gets the default (`planRows`), one that exists keeps
+      // its own (AC36)
+      null
   return {
     // Defect kept (OQ2): the rates start one month later, and so does the
     // date Wave saves

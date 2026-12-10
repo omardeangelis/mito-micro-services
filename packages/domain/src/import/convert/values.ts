@@ -5,8 +5,11 @@ import { fiscalCodeRegex } from "../../constants/regex"
 import { addRomeMonth } from "../../utils/romeClock"
 import { type WaveRow } from "./rows"
 
-// The value rules of today's import (AC32), moved without changes: only the
-// clock is an argument, and the dates are Rome's in any process (AC33)
+// The value rules of today's import (AC32): only the clock is an argument,
+// and the dates are Rome's in any process (AC33). Changed since, for the
+// files of the client (import-pratiche, dati reali): codes and fiscal codes
+// with blanks or in lower case, the CAP's leading zeros, amounts written as
+// in Italy, the case of the state
 
 type PraticaState = (typeof stateEnum)[number]
 
@@ -18,13 +21,29 @@ export const getFiscalData = (cfOrVatCode: string | number | null) => {
 
   if (!cfOrVatCode) return fiscalData
 
-  if (fiscalCodeRegex.test(cfOrVatCode.toString())) {
-    fiscalData.fiscalCode = cfOrVatCode.toString()
-  } else {
-    fiscalData.vatCode = cfOrVatCode.toString()
+  // A fiscal code typed in lower case or with blanks around is still one:
+  // stored as a VAT number, it matched no customer
+  const text = cfOrVatCode.toString().trim()
+  if (fiscalCodeRegex.test(text.toUpperCase())) {
+    fiscalData.fiscalCode = text.toUpperCase()
+  } else if (text !== "") {
+    fiscalData.vatCode = text
   }
 
   return fiscalData
+}
+
+/** A code of the file (practice ID, customer code) without blanks around. */
+export const readCode = (value: string | number) => value.toString().trim()
+
+/**
+ * An Italian CAP has 5 digits: a number cell drops its leading zeros (00184
+ * became 184), they come back.
+ */
+export const readCap = (value: string | number | null | undefined) => {
+  if (value === null || value === undefined) return null
+  const text = value.toString().trim()
+  return /^\d{1,4}$/.test(text) ? text.padStart(5, "0") : text
 }
 
 export const parseDecimal = (importo?: string | number | null) => {
@@ -37,9 +56,11 @@ export function mergePraticaState(
   rateTotali: number,
   ratePagate: number
 ): PraticaState {
-  switch (state) {
-    case "40 Erogata":
-    case "Perfezionata":
+  // The case and the blanks of the file don't change the state: "RIFIUTATA "
+  // fell to the default and became Liquidata
+  switch (state?.trim().replace(/\s+/g, " ").toUpperCase()) {
+    case "40 EROGATA":
+    case "PERFEZIONATA":
     case "LIQUIDATA":
       return "Liquidata"
     case "RIFIUTATA":
@@ -48,10 +69,10 @@ export function mergePraticaState(
       return "Chiusa"
     case "ESTINTA ANTICIP.":
       return "Estinta anticipata"
-    case "05 Rinunciata":
-    case "30 Rinunciata":
+    case "05 RINUNCIATA":
+    case "30 RINUNCIATA":
       return "Rinunciata"
-    case "45 Stornata/Revocata":
+    case "45 STORNATA/REVOCATA":
       return "Stornata"
     default:
       return rateTotali === ratePagate ? "Chiusa" : "Liquidata"
@@ -100,15 +121,34 @@ export const parseFullName = (fullName?: string | null) => {
   return { name, surname }
 }
 
+/**
+ * An amount written as text: as Excel shows a number with a format
+ * ("2,200.50", "€ 2,200.50") or as it is written in Italy ("2.200,50",
+ * "2200,50 €"). The euro and the blanks go. With both a dot and a comma, the
+ * last one is the decimal mark. A comma alone is the decimal mark, unless
+ * groups of three digits follow it ("1,234" stays 1234, as Excel shows it);
+ * several dots are thousands. Today's code read every comma as thousands:
+ * "2200,50" became 220050, "2.200,50" 2.20.
+ */
 function invertCommaAndDot(input?: string | null): number | null {
   if (!input) return null
-  let tempInput = input.replace(/,/g, "@")
-  tempInput = tempInput.replace(/\./g, ",")
-  tempInput = tempInput.replace(/@/g, ".")
-  let numberString = tempInput.replace(/\./g, "")
-  numberString = numberString.replace(/,/g, ".")
-  const number = parseFloat(numberString)
-  return number
+  const text = input.replace(/€|eur(?:o)?|\s/gi, "")
+  const lastComma = text.lastIndexOf(",")
+  const lastDot = text.lastIndexOf(".")
+  let numberString = text
+  if (lastComma >= 0 && lastDot >= 0) {
+    numberString =
+      lastComma > lastDot
+        ? text.replace(/\./g, "").replace(",", ".")
+        : text.replace(/,/g, "")
+  } else if (lastComma >= 0) {
+    numberString = /^[+-]?\d{1,3}(,\d{3})+$/.test(text)
+      ? text.replace(/,/g, "")
+      : text.replace(",", ".")
+  } else if (text.indexOf(".") !== lastDot) {
+    numberString = text.replace(/\./g, "")
+  }
+  return parseFloat(numberString)
 }
 
 type StandardizeSedeProps = {

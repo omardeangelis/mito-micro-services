@@ -119,8 +119,8 @@ describe("file Wave", () => {
       age: 45,
       phoneNumber: "3331234567",
       address: "Via Roma 1",
-      // Defect: the CAP is read as a number and loses its leading zeros
-      cap: "184",
+      // Fixed (dati reali): the CAP read as a number gets its leading zeros back
+      cap: "00184",
       comune: "Roma",
       provincia: "RM",
       fileName: FILE_NAME,
@@ -197,7 +197,8 @@ describe("file Wave", () => {
   test.each([
     { code: 24, productId: "24" },
     { code: 5, productId: "05" },
-    { code: null, productId: "01" },
+    // The default "01" comes when the practice is new (planRows, AC36)
+    { code: null, productId: null },
   ])("codice prodotto $code → $productId", ({ code, productId }) => {
     const { practice } = convertWave(
       waveRow({ "Codice Prodotto Pratica": code })
@@ -208,11 +209,11 @@ describe("file Wave", () => {
 
   test.each([
     { value: "01234567890", fiscalCode: null, vatCode: "01234567890" },
-    // Defect: a fiscal code in lower case is saved as a VAT number
+    // Fixed (dati reali): a fiscal code in lower case is a fiscal code
     {
       value: "rssmra80a01h501u",
-      fiscalCode: null,
-      vatCode: "rssmra80a01h501u",
+      fiscalCode: "RSSMRA80A01H501U",
+      vatCode: null,
     },
   ])(
     "'Codice Fiscale' $value → CF $fiscalCode, P.IVA $vatCode",
@@ -268,8 +269,8 @@ describe("file Standard", () => {
       phoneNumber: null,
       tempID: "5001",
       fileName: FILE_NAME,
-      // Defect: the CAP is read as a number and loses its leading zeros
-      cap: "184",
+      // Fixed (dati reali): the CAP read as a number gets its leading zeros back
+      cap: "00184",
       comune: "ROMA",
       provincia: "RM",
       reddito: null,
@@ -388,9 +389,10 @@ describe("file Standard", () => {
       value: numberCell(1234.5, "#,##0.00"),
       amount: "1234.50",
     },
-    // Defect: amounts typed as Italian text lose their decimal comma
-    { format: "testo 1.234,50", value: "1.234,50", amount: "1.23" },
-    { format: "testo 1234,50", value: "1234,50", amount: "123450.00" },
+    // Fixed (dati reali): amounts typed as Italian text keep their decimals;
+    // they lost the decimal comma ("1.23" and "123450.00")
+    { format: "testo 1.234,50", value: "1.234,50", amount: "1234.50" },
+    { format: "testo 1234,50", value: "1234,50", amount: "1234.50" },
   ])("'IMPORTO_FINANZIATO' come $format → $amount", ({ value, amount }) => {
     const { practice } = convertStandard(
       standardRow({ IMPORTO_FINANZIATO: value })
@@ -428,7 +430,9 @@ describe("parseWorkbook", () => {
       PRATICA: "000123",
       CLIENTE: "5001",
       NUMERO_RATE: 24,
-      DATA_LIQUIDAZIONE: "1/15/24",
+      // Fixed (dati reali): every date cell as m/d/yyyy, whatever its format;
+      // Excel's own m/d/yy gave "1/15/24"
+      DATA_LIQUIDAZIONE: "1/15/2024",
     })
   })
 
