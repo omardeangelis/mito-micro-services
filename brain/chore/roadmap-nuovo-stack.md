@@ -5,6 +5,7 @@ status: draft
 links:
   - "[[chore/migrazione-effect]]"
   - "[[chore/migrazione-gcp]]"
+  - "[[chore/runbook-finestra-prod]]"
   - "[[chore/manutenzione-dipendenze]]"
   - "[[chore/migrazione-frontend-react]]"
   - "[[chore/fase-2-httpapi]]"
@@ -13,7 +14,7 @@ links:
   - "[[specs/crm/gestione-operatori/PLAN]]"
   - "[[tech-debt/crm/analytics-effect]]"
 created: 2026-10-27
-updated: 2026-10-27
+updated: 2026-12-10
 ---
 
 # Roadmap: backend su Effect 4, app React, un solo rilascio
@@ -121,7 +122,7 @@ Ordine proposto. Lo decide il frontend, perché segue le pagine: una pagina è f
 
 **Prerequisiti:** il go/no-go S6 di [[chore/migrazione-gcp]] con la sua checklist, la fase 3 finita, e la PR D di better-auth in `dev` prima che parta l'osservazione di S6, che non vuole merge: la D aspetta G2, e il gate di prod G3 la vuole in prod insieme alla B, alla C1 e alla C2.
 
-Un solo merge `dev` → `main` e una sola finestra serale, in cui la prod passa tutta al nuovo stack: i dati da Supabase a Cloud SQL, il backend di prod su Cloud Run con GCS e better-auth, i cron da GitHub Actions a Cloud Scheduler, l'app React sul dominio. Il runbook della finestra è nella fase P di [[chore/migrazione-gcp]], e si prova su staging prima del go/no-go.
+Un solo merge `dev` → `main` e una sola finestra serale, in cui la prod passa tutta al nuovo stack: i dati da Supabase a Cloud SQL, il backend di prod su Cloud Run con GCS e better-auth, i cron da GitHub Actions a Cloud Scheduler, l'app React sul dominio. La finestra è nella fase P di [[chore/migrazione-gcp]], il runbook con i comandi in [[chore/runbook-finestra-prod]], e si prova su staging prima del go/no-go.
 
 Il rollback:
 - **prima del go**, con i dati ancora su Supabase: si torna tutti insieme alla prod di oggi;
@@ -183,7 +184,7 @@ Il 2026-10-27 ogni documento qui sotto ha ricevuto un rimando a questa pagina. R
 |---|---|---|
 | `AGENTS.md` | Il rimando a questa pagina nella mappa del repo; l'auth su better-auth dopo la C2 (`getServerAuthSession(headers)`, `requestSession`) | "`effect` 3.x" → 4.x e `Context.Service`: fatto sul branch della PR 1 di 1.1, insieme all'eccezione delle asserzioni sulla forma di `Cause` ed `Exit` |
 | [[chore/migrazione-effect]] | Chiusa per L1 e L2; i vincoli del §3 aggiornati (R2, R8, R10); la regola sui cutover del §4 e del §6 superata (R10); il debito aperto spostato nel §8 | Le convenzioni di `HttpApi` nel §3: scritte il 2026-10-28 (2.3.2 di [[chore/fase-2-httpapi]]) |
-| [[chore/migrazione-gcp]] | Il principio "un passo alla volta" e la fase P riscritti per la finestra unica (R10), con le variabili di better-auth per la prod; la riga del rollback nella checklist di S6 | Il runbook della finestra con i comandi, provato su staging prima del go/no-go |
+| [[chore/migrazione-gcp]] | Il principio "un passo alla volta" e la fase P riscritti per la finestra unica (R10), con le variabili di better-auth per la prod; la riga del rollback nella checklist di S6 | Il runbook della finestra con i comandi è scritto (2026-12-10, [[chore/runbook-finestra-prod]]); restano gli script di prod che elenca e la prova su staging con i tempi, prima del go/no-go |
 | [[specs/crm/auth-better-auth/SPEC]] e il suo PLAN | Il vincolo "mai due cambi nella stessa notte" e il gate G3 portati sulla finestra unica (R10) | – |
 | [[chore/manutenzione-dipendenze]] | W2 annullata, W3 ridotta (R1), Effect 4 (R2) | – |
 | [[chore/migration_plan]] | Superato da questa pagina | – |
