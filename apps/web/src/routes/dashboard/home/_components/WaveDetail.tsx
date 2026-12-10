@@ -13,6 +13,7 @@ import {
   sortPeople,
   toCallText,
 } from "../_lib/waves"
+import { personName } from "../_lib/team"
 import { toneClass } from "../_lib/tone"
 
 /**
@@ -59,8 +60,11 @@ export function WaveDetail({ wave }: { wave: LatestWave }) {
               >
                 <div className="min-w-0">
                   {/* The whole name stays in the DOM: truncated only to the eye */}
-                  <div className="truncate font-medium" title={person.name}>
-                    {person.name}
+                  <div
+                    className="truncate font-medium"
+                    title={personName(person.name)}
+                  >
+                    {personName(person.name)}
                   </div>
                   {person.inactiveDays !== null ? (
                     <div className={cn("truncate text-xs", toneClass.warning)}>

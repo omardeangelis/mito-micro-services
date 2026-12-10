@@ -7,6 +7,7 @@ import { customers } from "@mito/db/schema/customers"
 import { alert, task } from "@mito/db/schema/task"
 import { taskEventLog } from "@mito/db/schema/taskEventLog"
 import { type Db, type DbError, query } from "../../effect/db"
+import { instantOf } from "../../shared/sql"
 import { openAlertOf } from "../contact/getContacts"
 import {
   type CallsRegistryMissing,
@@ -116,7 +117,7 @@ const overdueOf = Effect.fnUntraced(function* (
         name: customers.name,
         surname: customers.surname,
         message: alert.message,
-        deadline: alert.deadline,
+        deadline: instantOf(alert.deadline).as("deadline"),
         position:
           sql<number>`(row_number() over (partition by ${task.operatorId} order by ${alert.deadline}, ${alert.id}))::int`.as(
             "position"
