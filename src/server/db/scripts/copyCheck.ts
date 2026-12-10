@@ -135,3 +135,18 @@ export function compareFingerprints(source: Fingerprint, copy: Fingerprint) {
   }
   return differences
 }
+
+/**
+ * The source of `db:copy-check:dev` and `db:copy-check:prod`, from NODE_ENV:
+ * development or production, with the env file `loadEnv` read it from, or
+ * undefined for any other NODE_ENV.
+ */
+export function copySource(nodeEnv: string | undefined) {
+  if (nodeEnv === "development") {
+    return { label: "sviluppo", file: ".env.development.local" }
+  }
+  if (nodeEnv === "production") {
+    return { label: "produzione", file: ".env.prod.local" }
+  }
+  return undefined
+}
