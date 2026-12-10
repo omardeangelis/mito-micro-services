@@ -4,6 +4,7 @@ import { authAccounts } from "@mito/db/schema/auth"
 import { accounts, users } from "@mito/db/schema/users"
 import {
   AUTH_TABLES_SCHEMA_TAG,
+  BEFORE_AUTH_TOKENS_NULL_SCHEMA_TAG,
   migrateUpTo,
   testClient,
   testDb,
@@ -11,7 +12,8 @@ import {
 
 // The data migration of better-auth (spec auth-better-auth, T2) on a database
 // already in use: migrated up to the tables, seeded with NextAuth's rows,
-// then migrated to the end in one go, as the deploy runs it.
+// then migrated in one go, as the deploy runs it, up to the migration of PR D
+// that empties the tokens (authTokensNull.db.test.ts).
 
 const base64url = (value: string) => Buffer.from(value).toString("base64url")
 
@@ -85,7 +87,7 @@ async function seedNextAuthRows() {
 beforeAll(async () => {
   await migrateUpTo(AUTH_TABLES_SCHEMA_TAG)
   await seedNextAuthRows()
-  await migrateUpTo()
+  await migrateUpTo(BEFORE_AUTH_TOKENS_NULL_SCHEMA_TAG)
 })
 
 describe("migrazione auth_data", () => {
