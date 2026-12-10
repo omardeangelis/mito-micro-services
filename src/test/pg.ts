@@ -120,6 +120,19 @@ export async function extraDatabase({ template }: { template?: string } = {}) {
   return extra
 }
 
+/**
+ * Applies every repo migration, with the pushed schema production has, to an
+ * extra database, as `migrateUpTo` to the test one.
+ */
+export async function migrateExtra(client: postgres.Sql) {
+  await migrateWithPushedSchema({
+    folder: MIGRATIONS_FOLDER,
+    migrate: (migrationsFolder) =>
+      migrate(drizzle(client), { migrationsFolder }),
+    exec: (sql) => client.unsafe(sql),
+  })
+}
+
 /** A new client on an extra database whose client a test closed. */
 export function reconnect(extra: { name: string; client: postgres.Sql }) {
   extra.client = connect(extra.name, 2)
