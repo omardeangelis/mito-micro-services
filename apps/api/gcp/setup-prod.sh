@@ -13,7 +13,7 @@
 # Crea, in ordine:
 #   1. il service account mito-crm-prod e il servizio Cloud Run mito-crm-prod
 #      (immagine di esempio di Google: il backend arriva con deploy-prod.sh);
-#   2. i secret PROD_* con i loro lettori (i valori: vedi sotto);
+#   2. (nessun secret: li creano gli script qui sotto, ognuno con il suo lettore);
 #   3. lo scheduler mito-crm-scheduler-prod e i 6 job mito-crm-prod-*, tutti
 #      in PAUSA (i 5 dei cron e convert-contact-states): si accendono nella
 #      finestra (passo F12), mai da qui;
@@ -28,9 +28,6 @@
 #   sh apps/api/gcp/storage-prod.sh <bucket>
 #   sh apps/api/gcp/setup-import-queue.sh prod
 #   sh apps/api/gcp/slack-webhook-prod.sh
-# I valori dei 4 secret PROD_SUPABASE_*, PROD_NEXT_PUBLIC_SUPABASE_URL
-# non li carica nessuno script di prod: come per lo
-# staging (load-staging-secrets.mjs) li scrive Leonardo.
 set -e
 P=mito-crm
 R=europe-west3
@@ -76,18 +73,6 @@ if [ -z "$URL" ]; then
   exit 1
 fi
 
-# I secret, solo nella regione, leggibili solo dal suo service account. I
-# secret del login, dello storage, della coda e di Slack li creano i loro script
-for name in SUPABASE_DB_CONNECTION_STRING SUPABASE_MITO_PSW SUPABASE_KEY \
-  NEXT_PUBLIC_SUPABASE_URL; do
-  if ! gcloud secrets describe PROD_$name --project=$P >/dev/null 2>&1; then
-    gcloud secrets create PROD_$name --project=$P \
-      --replication-policy=user-managed --locations=$R --labels=env=prod
-  fi
-  gcloud secrets add-iam-policy-binding PROD_$name --project=$P \
-    --member=serviceAccount:$SA --role=roles/secretmanager.secretAccessor \
-    --condition=None --quiet >/dev/null
-done
 
 # I cron: stesse ore UTC dello staging, tutti i job creati in pausa (e solo
 # alla creazione: un job gia' acceso non si rimette in pausa). Nessun ruolo

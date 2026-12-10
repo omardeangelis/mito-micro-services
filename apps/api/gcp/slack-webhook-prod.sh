@@ -26,10 +26,10 @@ esac
 if ! gcloud secrets describe $SECRET --project=$P >/dev/null 2>&1; then
   gcloud secrets create $SECRET --project=$P \
     --replication-policy=user-managed --locations=$R --labels=env=prod
-  gcloud secrets add-iam-policy-binding $SECRET --project=$P \
-    --member=serviceAccount:$SA --role=roles/secretmanager.secretAccessor \
-    --condition=None
 fi
+gcloud secrets add-iam-policy-binding $SECRET --project=$P \
+  --member=serviceAccount:$SA --role=roles/secretmanager.secretAccessor \
+  --condition=None --quiet >/dev/null
 printf %s "$WEBHOOK" | gcloud secrets versions add $SECRET --project=$P --data-file=-
 
 gcloud run services update mito-crm-prod --project=$P --region=$R \

@@ -64,10 +64,10 @@ for name in $NAMES; do
   if ! gcloud secrets describe $secret --project=$P >/dev/null 2>&1; then
     gcloud secrets create $secret --project=$P \
       --replication-policy=user-managed --locations=$R --labels=env=prod
-    gcloud secrets add-iam-policy-binding $secret --project=$P \
-      --member=serviceAccount:$SA --role=roles/secretmanager.secretAccessor \
-      --condition=None
   fi
+  gcloud secrets add-iam-policy-binding $secret --project=$P \
+    --member=serviceAccount:$SA --role=roles/secretmanager.secretAccessor \
+    --condition=None --quiet >/dev/null
   eval "printf %s \"\$value_$name\"" |
     gcloud secrets versions add $secret --project=$P --data-file=-
 done
