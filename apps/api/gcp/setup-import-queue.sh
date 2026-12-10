@@ -1,7 +1,9 @@
 #!/bin/sh
 # The queue of staging's imports (spec import-pratiche, D1 and D13), once,
 # before the backend that uses it:
-#   sh apps/api/gcp/setup-import-queue.sh
+#   sh apps/api/gcp/setup-import-queue.sh [staging|prod]
+# Senza argomento e' staging, come sempre; con prod crea mito-crm-prod-import
+# e mito-crm-import-tasks-prod, per mito-crm-prod.
 # - The Cloud Tasks queue mito-crm-staging-import: one delivery at a time
 #   (an import at a time, D7), 3 attempts with backoff when a delivery
 #   doesn't arrive. The backend answers 2xx also when an import fails, so a
@@ -20,9 +22,14 @@
 set -e
 P=mito-crm
 R=europe-west3
-QUEUE=mito-crm-staging-import
-SA=mito-crm-staging@$P.iam.gserviceaccount.com
-TASKS=mito-crm-import-tasks-staging@$P.iam.gserviceaccount.com
+AMB=${1:-staging}
+case "$AMB" in
+  staging|prod) ;;
+  *) echo "Uso: sh apps/api/gcp/setup-import-queue.sh [staging|prod]" >&2; exit 1 ;;
+esac
+QUEUE=mito-crm-$AMB-import
+SA=mito-crm-$AMB@$P.iam.gserviceaccount.com
+TASKS=mito-crm-import-tasks-$AMB@$P.iam.gserviceaccount.com
 QUEUE_SETTINGS="--max-attempts=3 --min-backoff=10s --max-backoff=300s --max-doublings=3 --max-concurrent-dispatches=1 --max-dispatches-per-second=1"
 
 gcloud services enable cloudtasks.googleapis.com --project=$P
@@ -34,8 +41,8 @@ else
 fi
 
 if ! gcloud iam service-accounts describe $TASKS --project=$P >/dev/null 2>&1; then
-  gcloud iam service-accounts create mito-crm-import-tasks-staging --project=$P \
-    --display-name="OIDC token of staging's import tasks"
+  gcloud iam service-accounts create mito-crm-import-tasks-$AMB --project=$P \
+    --display-name="OIDC token of $AMB's import tasks"
 fi
 
 gcloud tasks queues add-iam-policy-binding $QUEUE --project=$P --location=$R \
