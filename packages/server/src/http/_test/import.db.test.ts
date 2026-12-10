@@ -1,8 +1,8 @@
 import { gzipSync } from "node:zlib"
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Layer, Schedule } from "effect"
+import { ConfigProvider, Effect, Layer, Schedule } from "effect"
 import { HttpApiTest } from "effect/http-api"
-import { afterEach, beforeAll, beforeEach, vi } from "vitest"
+import { beforeAll, beforeEach } from "vitest"
 import { asc } from "drizzle-orm"
 import { MitoApi } from "@mito/contract/api"
 import {
@@ -140,10 +140,6 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await resetDb()
-})
-
-afterEach(() => {
-  vi.unstubAllEnvs()
 })
 
 describe("solo gli admin (AC2, AC3)", () => {
@@ -558,8 +554,13 @@ describe("import di un admin", () => {
     () =>
       Effect.gen(function* () {
         const admin = yield* given(() => createOperator({ role: "ADMIN" }))
-        vi.stubEnv("VERCEL", "1")
-        const api = yield* clientAs(admin.userId)
+        // The configuration of a deploy on Vercel, where the queue is none
+        const api = yield* clientAs(admin.userId).pipe(
+          Effect.provideService(
+            ConfigProvider.ConfigProvider,
+            ConfigProvider.fromEnv({ env: { VERCEL: "1" } })
+          )
+        )
 
         const error = yield* Effect.flip(
           api.import.upload({
