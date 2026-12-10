@@ -70,6 +70,19 @@ if (
   )
 }
 
+// The production build uploads its source maps to Sentry with this token.
+// @mito/env leaves it optional, because the backend on Cloud Run is
+// production too and never runs this build
+if (
+  isProduction &&
+  !process.env.SKIP_ENV_VALIDATION &&
+  !process.env.SENTRY_AUTH_TOKEN?.trim()
+) {
+  throw new Error(
+    "SENTRY_AUTH_TOKEN is missing: the production build uploads the source maps to Sentry with it"
+  )
+}
+
 // The backend on Cloud Run (apps/api) serves the same API on the same paths. With
 // BACKEND_URL set, Vercel sends the browser's tRPC calls there, and
 // @/trpc/server calls it over HTTP. The rewrite is fixed at build time, so a
