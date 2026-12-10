@@ -14,7 +14,7 @@ updated: 2026-12-09
 
 ## [2026-12-09] Dalla revisione UI del prototipo di [[specs/crm/scheda-cliente-tre-colonne/SPEC]]
 
-- **Bordo dei campi a 1,53:1.** `--input`, il bordo di `Input`, `Textarea` e dei selettori, ha contrasto 1,53:1 sullo sfondo delle schede; per un bordo che dice dove sta un campo ne serve 3:1 (WCAG 1.4.11). Misurato da `ui-reviewer` su Chromium 153, nella scheda cliente a 1440 px. Leonardo ha deciso di correggerlo qui, per tutta l'app, e non nella scheda cliente (domanda 10 di quella spec, 2026-12-09).
+- **Bordo dei campi a 1,53:1.** _Chiusa il 2026-12-09 sul branch `claude/bordo-campi-contrasto`: `input` a `oklch(64% 0 0)` (3,36:1 su `card`, 3,01:1 su `background`), `input-hover` a `oklch(56% 0 0)`; il test dei token controlla le due coppie. Da confermare con Omar (OQ2 della spec)._ `--input`, il bordo di `Input`, `Textarea` e dei selettori, ha contrasto 1,53:1 sullo sfondo delle schede; per un bordo che dice dove sta un campo ne serve 3:1 (WCAG 1.4.11). Misurato da `ui-reviewer` su Chromium 153, nella scheda cliente a 1440 px. Leonardo ha deciso di correggerlo qui, per tutta l'app, e non nella scheda cliente (domanda 10 di quella spec, 2026-12-09).
 
 ## [2026-10-29] Da `implement-spec`, da T22 e dai giri 1, 2 e 3 di [[specs/crm/design-system-web/REPORT]]
 
