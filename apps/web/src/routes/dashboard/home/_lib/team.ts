@@ -40,8 +40,10 @@ const compares: Record<TeamOrder, Compare> = {
 export const personName = (name: string) => name.trim() || "Senza nome"
 
 /** The first word of the name, for «<nome proprio> non ha…»; «Senza nome» without one */
-export const firstName = (name: string) =>
-  name.trim().split(/\s+/)[0] || "Senza nome"
+export const firstName = (name: string) => {
+  const [first = ""] = name.trim().split(/\s+/)
+  return first === "" ? "Senza nome" : first
+}
 
 /** The members in `order`; the same order in the two groups (AC27) */
 export const sortMembers = (
