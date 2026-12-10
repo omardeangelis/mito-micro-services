@@ -61,7 +61,7 @@ afterEach(() => {
 })
 
 /** next.config.js, and isProduction from @mito/env, with these env vars. */
-async function loadNextConfig(vars: Record<string, string>) {
+async function loadNextConfig(vars: Record<string, string | undefined>) {
   for (const [key, value] of Object.entries(vars)) vi.stubEnv(key, value)
   vi.resetModules()
   const built = (await import("../../next.config.js")).default as Built
@@ -136,6 +136,51 @@ describe("next.config.js", () => {
     ],
   ])("si ferma con %s", async (_, vars, error) => {
     await expect(loadNextConfig(vars)).rejects.toThrow(error)
+  })
+
+  describe("SENTRY_AUTH_TOKEN, con la validazione accesa", () => {
+    // A production build on Vercel, with every variable @mito/env requires
+    const PRODUCTION_BUILD = {
+      SKIP_ENV_VALIDATION: undefined,
+      VERCEL: "1",
+      VERCEL_ENV: "production",
+      VERCEL_URL: "mito-micro-services.vercel.app",
+      SUPABASE_DB_CONNECTION_STRING: "postgres://user@host/db",
+      SUPABASE_MITO_PSW: "password",
+      SUPABASE_KEY: "service-key",
+      NEXT_PUBLIC_SUPABASE_URL: "https://project.supabase.co",
+      AZURE_AD_CLIENT_ID: "client-id",
+      AZURE_AD_CLIENT_SECRET: "client-secret",
+      AZURE_AD_TENANT_ID: "tenant-id",
+      NEXT_PUBLIC_SENTRY_DSN: "https://key@o1.ingest.sentry.io/1",
+      SENTRY_AUTH_TOKEN: "sentry-token",
+    }
+
+    it("la build di produzione lo passa al plugin di Sentry", async () => {
+      const { isProduction } = await loadNextConfig(PRODUCTION_BUILD)
+      expect(isProduction).toBe(true)
+    })
+
+    it.each([
+      ["senza", undefined],
+      ["con uno vuoto", " "],
+    ])(
+      "la build di produzione si ferma %s: è la sola che carica le source map",
+      async (_, token) => {
+        await expect(
+          loadNextConfig({ ...PRODUCTION_BUILD, SENTRY_AUTH_TOKEN: token })
+        ).rejects.toThrow(/^SENTRY_AUTH_TOKEN is missing/)
+      }
+    )
+
+    it("lo staging ne fa a meno", async () => {
+      const { isProduction } = await loadNextConfig({
+        ...PRODUCTION_BUILD,
+        APP_ENV: "staging",
+        SENTRY_AUTH_TOKEN: undefined,
+      })
+      expect(isProduction).toBe(false)
+    })
   })
 
   it("si ferma finché c'è .env.production.local nella cartella del progetto", async () => {

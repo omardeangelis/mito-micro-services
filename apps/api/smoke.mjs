@@ -78,6 +78,8 @@ await expect("/api/auth/providers", 404)
 await expect("/api/export/download", 401)
 // The import queue's route, without its configuration: it refuses the task
 await expect("/internal/import/run/1", 503, "POST")
+// The Sentry check, without the scheduler's configuration: the same
+await expect("/internal/sentry-check", 503, "POST")
 
 clearTimeout(timer)
 child.removeAllListeners("exit")

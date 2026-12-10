@@ -1,18 +1,21 @@
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch"
+import { Layer } from "effect"
 import { Hono } from "hono"
 import { appRouter } from "@mito/server/api/root"
 import { createTRPCContext } from "@mito/server/api/trpc"
 import { readRequestSession } from "@mito/server/auth"
 import { getAuth } from "@mito/server/betterAuth/index"
 import { authHandler } from "@mito/server/betterAuth/handler"
+import { ErrorReporter } from "@mito/server/effect/errorReporter"
 import { requestSession } from "@mito/server/requestSession"
 import { GET as authUser } from "@/app/api/auth/user/route"
 import { httpApi } from "./httpApi"
 import { restRoutes } from "./rest"
-import { cronLayer } from "./cron/live"
+import { cronAuthLayer, cronLayer } from "./cron/live"
 import { cronRoutes } from "./cron/routes"
 import { importRouteLayer } from "./import/live"
 import { importRoutes } from "./import/routes"
+import { sentryCheckRoutes } from "./sentryCheck"
 
 /**
  * The backend: the same tRPC router the Next.js app serves at /api/trpc, on
@@ -31,6 +34,16 @@ app.route("/internal/cron", cronRoutes(cronLayer(process.env)))
 
 // The tasks of the import queue (Cloud Tasks), with its OIDC token, the same
 app.route("/internal/import", importRoutes(importRouteLayer(process.env)))
+
+// An error sent to Sentry on purpose, to check it in the production window
+// (F9 of brain/chore/runbook-finestra-prod.md): only Cloud Scheduler's caller,
+// as for the crons
+app.route(
+  "/internal/sentry-check",
+  sentryCheckRoutes(
+    Layer.merge(cronAuthLayer(process.env), ErrorReporter.layer)
+  )
+)
 
 app.use("/api/*", async (c, next) => {
   const session = await readRequestSession(c.req.raw.headers)

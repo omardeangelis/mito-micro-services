@@ -16,6 +16,15 @@ export const isProduction =
     "production" &&
   (process.env.NEXT_PUBLIC_APP_ENV ?? process.env.APP_ENV) !== "staging"
 
+/**
+ * Files live in Supabase's bucket without GCS_BUCKET, as the storage layer
+ * decides (packages/server/src/services/storage/layer.ts): only then does the
+ * server need Supabase's keys. The backend on Cloud Run has GCS_BUCKET, the
+ * Next.js app doesn't. The browser never sees GCS_BUCKET, so its bundle keeps
+ * requiring NEXT_PUBLIC_SUPABASE_URL as before.
+ */
+const supabaseStorage = !process.env.GCS_BUCKET?.trim()
+
 export const env = createEnv({
   /**
    * Specify your server-side environment variables schema here. This way you can ensure the app
@@ -47,10 +56,12 @@ export const env = createEnv({
     AZURE_AD_CLIENT_SECRET: isProduction ? z.string() : z.string().optional(),
     AZURE_AD_TENANT_ID: isProduction ? z.string() : z.string().optional(),
     NEXT_RUNTIME: z.enum(["nodejs", "edge"]).default("nodejs"),
-    // Sentry reports and gets source maps only from production
-    SENTRY_AUTH_TOKEN: isProduction ? z.string() : z.string().optional(),
+    // The token the production build uploads the source maps with. Only that
+    // build needs it, and next.config.js requires it there: the backend on
+    // Cloud Run is production too, and never builds with Next.js
+    SENTRY_AUTH_TOKEN: z.string().optional(),
     SUPABASE_MITO_PSW: z.string(),
-    SUPABASE_KEY: z.string(),
+    SUPABASE_KEY: supabaseStorage ? z.string() : z.string().optional(),
     // The email login outside production; `next dev` prints the link instead
     SENDGRID_API_KEY: z.string().optional(),
     SENDGRID_USERNAME: z.string().optional(),
@@ -96,7 +107,9 @@ export const env = createEnv({
    */
   client: {
     NEXT_PUBLIC_SENTRY_DSN: isProduction ? z.string() : z.string().optional(),
-    NEXT_PUBLIC_SUPABASE_URL: z.string(),
+    NEXT_PUBLIC_SUPABASE_URL: supabaseStorage
+      ? z.string()
+      : z.string().optional(),
     // VERCEL_ENV at build time (next.config.js): "production" on the
     // production deployments of both projects, "none" off Vercel
     NEXT_PUBLIC_VERCEL_ENV: z
