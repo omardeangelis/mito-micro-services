@@ -14,6 +14,21 @@ export function romeDayOf(column: Column) {
 }
 
 /**
+ * A timestamp column as a `Date`, whatever its year. Drizzle parses the text
+ * Postgres gives with `new Date`, which doesn't read a year before 1000
+ * («0024-11-05 09:00:00+00») nor an offset with seconds, the local mean time
+ * Postgres writes for an instant before 1893 in Rome («+00:49:56»): those
+ * become an Invalid Date, and every later use of it throws. The epoch
+ * milliseconds always make the instant. For a date a person typed, like the
+ * deadline of an alert, where a mistyped year is in the data
+ */
+export function instantOf(column: Column) {
+  return sql<Date>`(extract(epoch from ${column}) * 1000)::float8`.mapWith(
+    (millis: number | string) => new Date(Number(millis))
+  )
+}
+
+/**
  * The Rome hour of a timestamp column, as `YYYY-MM-DD HH` (24h): the hour the
  * instant falls in, in Europe/Rome, whatever the time zone of the session.
  */
