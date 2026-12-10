@@ -65,19 +65,19 @@ await expect("/api/trpc/user.getUserPreference", 401)
 // The HttpApi of the contract (2.1.2): its web handler and its middleware
 await expect("/api/v1/me", 401)
 // better-auth's routes, without a cookie: they answer without the database.
-// The session of NextAuth's shape, for the frontend of the deploy before (D16)
 await expect("/api/auth/get-session", 200)
 const session = await fetch(`http://127.0.0.1:${port}/api/auth/get-session`)
 const body = await session.text()
 if (body !== "null")
   fail(`/api/auth/get-session answered ${body}, expected null`)
-await expect("/api/auth/session", 200)
 // Outside the allowlist of authHandler (D9)
 await expect("/api/auth/providers", 404)
 // A REST route of the Next.js app, with NextResponse from next/server
 await expect("/api/export/download", 401)
 // The import queue's route, without its configuration: it refuses the task
 await expect("/internal/import/run/1", 503, "POST")
+// The Sentry check, without the scheduler's configuration: the same
+await expect("/internal/sentry-check", 503, "POST")
 
 clearTimeout(timer)
 child.removeAllListeners("exit")

@@ -7,7 +7,7 @@ import tseslint from "typescript-eslint"
 // No Next.js and no tRPC in the React app (roadmap, fase 3)
 const appImports = [
   {
-    group: ["next", "next/*", "next-auth", "next-auth/*"],
+    group: ["next", "next/*"],
     message: "No Next.js in apps/web",
   },
   {

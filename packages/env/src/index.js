@@ -16,6 +16,15 @@ export const isProduction =
     "production" &&
   (process.env.NEXT_PUBLIC_APP_ENV ?? process.env.APP_ENV) !== "staging"
 
+/**
+ * Files live in Supabase's bucket without GCS_BUCKET, as the storage layer
+ * decides (packages/server/src/services/storage/layer.ts): only then does the
+ * server need Supabase's keys. The backend on Cloud Run has GCS_BUCKET, the
+ * Next.js app doesn't. The browser never sees GCS_BUCKET, so its bundle keeps
+ * requiring NEXT_PUBLIC_SUPABASE_URL as before.
+ */
+const supabaseStorage = !process.env.GCS_BUCKET?.trim()
+
 export const env = createEnv({
   /**
    * Specify your server-side environment variables schema here. This way you can ensure the app
@@ -31,26 +40,17 @@ export const env = createEnv({
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
-    NEXTAUTH_SECRET:
-      process.env.NODE_ENV === "production"
-        ? z.string()
-        : z.string().optional(),
-    NEXTAUTH_URL: z.preprocess(
-      // Locally only. On Vercel NextAuth ignores it and takes the host of the
-      // request (next-auth/utils/detect-origin), so it isn't required there
-      (str) => process.env.VERCEL_URL ?? str,
-      // VERCEL_URL doesn't include `https` so it cant be validated as a URL
-      process.env.VERCEL ? z.string() : z.string().url()
-    ),
     // The only login in production; elsewhere one of the logins
     AZURE_AD_CLIENT_ID: isProduction ? z.string() : z.string().optional(),
     AZURE_AD_CLIENT_SECRET: isProduction ? z.string() : z.string().optional(),
     AZURE_AD_TENANT_ID: isProduction ? z.string() : z.string().optional(),
     NEXT_RUNTIME: z.enum(["nodejs", "edge"]).default("nodejs"),
-    // Sentry reports and gets source maps only from production
-    SENTRY_AUTH_TOKEN: isProduction ? z.string() : z.string().optional(),
+    // The token the production build uploads the source maps with. Only that
+    // build needs it, and next.config.js requires it there: the backend on
+    // Cloud Run is production too, and never builds with Next.js
+    SENTRY_AUTH_TOKEN: z.string().optional(),
     SUPABASE_MITO_PSW: z.string(),
-    SUPABASE_KEY: z.string(),
+    SUPABASE_KEY: supabaseStorage ? z.string() : z.string().optional(),
     // The email login outside production; `next dev` prints the link instead
     SENDGRID_API_KEY: z.string().optional(),
     SENDGRID_USERNAME: z.string().optional(),
@@ -96,7 +96,9 @@ export const env = createEnv({
    */
   client: {
     NEXT_PUBLIC_SENTRY_DSN: isProduction ? z.string() : z.string().optional(),
-    NEXT_PUBLIC_SUPABASE_URL: z.string(),
+    NEXT_PUBLIC_SUPABASE_URL: supabaseStorage
+      ? z.string()
+      : z.string().optional(),
     // VERCEL_ENV at build time (next.config.js): "production" on the
     // production deployments of both projects, "none" off Vercel
     NEXT_PUBLIC_VERCEL_ENV: z
@@ -113,8 +115,6 @@ export const env = createEnv({
   runtimeEnv: {
     SUPABASE_DB_CONNECTION_STRING: process.env.SUPABASE_DB_CONNECTION_STRING,
     NODE_ENV: process.env.NODE_ENV,
-    NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET,
-    NEXTAUTH_URL: process.env.NEXTAUTH_URL,
     AZURE_AD_CLIENT_ID: process.env.AZURE_AD_CLIENT_ID,
     AZURE_AD_CLIENT_SECRET: process.env.AZURE_AD_CLIENT_SECRET,
     AZURE_AD_TENANT_ID: process.env.AZURE_AD_TENANT_ID,
