@@ -7,6 +7,7 @@ import { practices } from "@mito/db/schema/pratiche"
 import { customerToPratica } from "@mito/db/schema/relations/customerToPratica"
 import { type Cells, classifyRows } from "@mito/domain/import/classify"
 import { type ConvertedCustomer } from "@mito/domain/import/convert/wave"
+import { customerFields, practiceFields } from "@mito/domain/import/fields"
 import { type ImportFormat } from "@mito/domain/import/formats"
 import { groupRows, lookupKeys } from "@mito/domain/import/group"
 import { reasons } from "@mito/domain/import/messages"
@@ -45,53 +46,6 @@ export type ImportCounts = {
 
 /** A row the admin didn't confirm: the preview discarded it. */
 const notConfirmed = "La riga non era tra quelle confermate"
-
-// What the import writes on a customer or a practice that exists (AC35,
-// AC36): the fields of the conversion. Never the customer code, the operator,
-// the chat, the blacklist, the creation date; nor a practice's total rates
-const customerFields = [
-  "fullName",
-  "name",
-  "surname",
-  "sede",
-  "fiscalCode",
-  "vatCode",
-  "email",
-  "birthdayDate",
-  "age",
-  "phoneNumber",
-  "address",
-  "cap",
-  "comune",
-  "provincia",
-  "fileName",
-  "reddito",
-  "occupazione",
-  "ambitoLavorativo",
-  "tipoContratto",
-  "source",
-] as const satisfies readonly (keyof typeof customers.$inferInsert)[]
-
-const practiceFields = [
-  "region",
-  "desPuntoVendita",
-  "desConvenzionato",
-  "subagente",
-  "importoFinanziato",
-  "importoErogato",
-  "importoRata",
-  "ratePagate",
-  "debitoResiduo",
-  "dataLiquidazione",
-  "dataEstinzione",
-  "importoRichiesto",
-  "paymentMethod",
-  "tassoPratica",
-  "state",
-  "isWave",
-  "fileName",
-  "productId",
-] as const satisfies readonly (keyof typeof practices.$inferInsert)[]
 
 /** The type of `column` in SQL; an enum's name is quoted, it can have capitals. */
 const sqlType = (column: PgColumn) =>

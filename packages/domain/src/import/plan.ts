@@ -10,6 +10,9 @@ import { reasons } from "./messages"
 // written (D10) and the writes. Pure: the browser computes it for the
 // preview, the server again inside the import's transaction (AC12).
 
+/** The product of a new practice whose row has no product code. */
+export const DEFAULT_PRODUCT_ID = "01"
+
 /** A customer of the CRM that a row can recognize or update. */
 export type CrmCustomer = {
   id: string
@@ -220,7 +223,12 @@ export function planRows(
   const practicesNew: PracticeWrite[] = []
   for (const { practice, rows } of grouped.practices) {
     if (existingPractices.has(practice.praticaId)) continue
-    practicesNew.push(practice)
+    // Today's default for a file without the product code: only on a new
+    // practice, so that an empty cell never overwrites a product (AC36)
+    practicesNew.push({
+      ...practice,
+      productId: practice.productId ?? DEFAULT_PRODUCT_ID,
+    })
     newRows.practices.push(rows[0]!)
   }
   const practiceUpdates = grouped.practices
