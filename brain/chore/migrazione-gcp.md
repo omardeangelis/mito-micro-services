@@ -154,8 +154,8 @@ Dal 2026-10-27 la prod passa tutta insieme, in una sola finestra serale (R10 di 
 
 **Prima della finestra:**
 - il redirect Azure di prod per better-auth e la query di controllo degli account sul database di prod (G3 di [[specs/crm/auth-better-auth/PLAN]]);
-- le variabili del servizio Cloud Run di prod e dei progetti Vercel di prod: quello dell'app React e quello dell'app Next. Quelle di better-auth vanno sul servizio Cloud Run e sul progetto dell'app Next, con gli stessi valori: `BETTER_AUTH_SECRET`, un secret nuovo per la prod (almeno 32 caratteri), e `BETTER_AUTH_URL`, il dominio di prod. `AUTH_TEST_LOGIN` in prod non si imposta: con `true` accende il login di prova via email (OQ6 di [[specs/crm/auth-better-auth/SPEC]]);
-- il runbook della finestra con i comandi, provato su staging con i tempi (checklist di S6): scritto il 2026-12-10, [[chore/runbook-finestra-prod]]. Resta la prova su staging, e prima gli script di prod che elenca in "Cosa manca prima della prova";
+- le variabili del servizio Cloud Run di prod e del progetto Vercel di prod. **Un solo progetto Vercel** (decisione del 2026-12-10), `mito-micro-services`, che ha il dominio `crm.dbmito.it`: la prod pubblica solo l'app React, e nessuna deployment di Next. Le variabili di better-auth vanno solo sul servizio Cloud Run: `BETTER_AUTH_SECRET`, un secret nuovo per la prod (almeno 32 caratteri, `PROD_BETTER_AUTH_SECRET` da `login-prod.sh`), e `BETTER_AUTH_URL`, il dominio di prod (`deploy-prod.sh`). L'app React legge solo `BACKEND_ORIGIN` e `VITE_SENTRY_DSN`, dall'environment GitHub `production`; il progetto Vercel non riceve variabili. `AUTH_TEST_LOGIN` in prod non si imposta: con `true` accende il login di prova via email (OQ6 di [[specs/crm/auth-better-auth/SPEC]]);
+- il runbook della finestra con i comandi, provato su staging con i tempi (checklist di S6): scritto il 2026-12-10, [[chore/runbook-finestra-prod]]. Gli script di prod che elenca in "Cosa manca prima della prova" sono in `dev` dal 2026-12-10 ([PR #167](https://github.com/omardeangelis/mito-micro-services/pull/167), [#168](https://github.com/omardeangelis/mito-micro-services/pull/168), [#169](https://github.com/omardeangelis/mito-micro-services/pull/169)), tranne quelli della copia e della sola lettura di Supabase (M13–M15). Resta la prova su staging;
 - **l'avviso a Rosario** (OQ5 di [[specs/crm/esiti-richiami-stati/SPEC]]), da parte di Omar: con la spec esiti-richiami-stati le chiamate dell'export e i tassi di risposta e di appuntamento **salgono**, perché ogni «Registra chiamata» è una chiamata. Esempio da dargli: due «Non risponde» di fila oggi sono una chiamata, da ora sono due; e i tassi senza chiamate non si mostrano più come 0%. Il confronto con i mesi scorsi va fatto tenendone conto;
 - **il conteggio delle chiamate senza operatore** (MINOR v8 di [[specs/crm/esiti-richiami-stati/REPORT]]), sulla copia dei dati di produzione (S5): le righe del registro con un operatore nullo o cancellato si vedono nello Storico ma non contano nell'export e in Analisi. Se sono zero il rilievo si chiude, altrimenti Omar decide prima del rilascio:
 
@@ -171,14 +171,14 @@ Dal 2026-10-27 la prod passa tutta insieme, in una sola finestra serale (R10 di 
 1. pausa dei cron di GitHub;
 2. Supabase in sola lettura, connessioni chiuse; dump → restore su Cloud SQL di prod → verifica identica (DB: dettagli, sotto);
 3. le migrazioni di `dev` non ancora in prod, su Cloud SQL, comprese quelle di better-auth;
-4. merge `dev` → `main` e deploy: il backend di prod su Cloud SQL, GCS e better-auth; l'app React sul dominio, con le rewrite verso il backend; l'app Next deployata con `BACKEND_URL` verso lo stesso backend, come rollback del solo frontend;
+4. merge `dev` → `main` e deploy (`deploy-production.yaml`): il backend di prod su Cloud SQL, GCS e better-auth; l'app React sul dominio, con le rewrite verso il backend. Nessuna deployment di Next;
 4 bis. **solo se il rilascio porta la spec esiti-richiami-stati** (nell'ordine): le migrazioni (comprese `app_milestone` e la riga `calls_registry`, che fissa l'entrata in uso, D12) sono già state applicate al passo 3; **deploy** del passo 4; **lancio di `convert-contact-states`** (`gcloud scheduler jobs run` sul job di prod); **controllo dei conteggi** che il job restituisce o registra in `cron_run.counters`, sommati se i giri sono più di uno (alert orfani chiusi, in produzione 5 il 2026-11-01; contatti portati in Richiamo, Da chiamare, Non risponde, Pratica caricata; in produzione 64 in Richiamo e 7.240 in Non risponde) e assenza di `ConversionLeft`; solo dopo, lo smoke test. Se il job fallisce con `ConversionLeft` si corregge e si rilancia, anche lo stesso giorno;
 5. smoke test da ADMIN e da OPERATORE, poi go/no-go;
 6. Cloud Scheduler acceso e cron di GitHub spenti, lo stesso giorno: mai due scheduler insieme.
 
 **Rollback:**
-- prima del go: Supabase di nuovo scrivibile, il dominio di nuovo sul deploy di prod precedente dell'app Next, i cron di GitHub riaccesi. Cloud SQL non ha ancora ricevuto scritture degli utenti;
-- dopo il go si corregge in avanti, perché tornare a Supabase perderebbe i dati scritti su Cloud SQL. Per il frontend il dominio può tornare sull'app Next, che usa lo stesso backend e gli stessi dati.
+- prima del go: Supabase di nuovo scrivibile, il dominio di nuovo sulla deployment di Next di oggi (promozione con l'Instant Rollback di Vercel: Supabase è ancora la sorgente dei dati), i cron di GitHub riaccesi. Cloud SQL non ha ancora ricevuto scritture degli utenti;
+- dopo il go si corregge in avanti, perché tornare a Supabase perderebbe i dati scritti su Cloud SQL. Next non è più un rollback: la sua deployment di oggi legge Supabase. Per il frontend resta la promozione di una deployment precedente dell'app React (decisione del 2026-12-10).
 
 Le dismissioni arrivano 2–4 settimane dopo.
 
@@ -186,7 +186,7 @@ Le dismissioni arrivano 2–4 settimane dopo.
 - `VERCEL_ENV=production`, e nessun `APP_ENV=staging`;
 - `NEXT_PUBLIC_SENTRY_DSN`, lo stesso DSN del progetto Vercel di prod.
 
-Senza una delle due il backend non manda errori a Sentry. La prova con un errore forzato si fa nella finestra, prima del go: su staging Sentry è spento per scelta, e lì la sostituiscono i test (`apps/api/src/_test/instrument.test.ts`).
+`deploy-prod.sh` li passa tutti e due ([PR #169](https://github.com/omardeangelis/mito-micro-services/pull/169)). Senza uno dei due il backend non manda errori a Sentry. La prova con un errore forzato si fa nella finestra, prima del go, con `POST /internal/sentry-check` (#169, passo F9 del runbook), che accetta solo il token OIDC dello scheduler di prod. Su staging Sentry è spento per scelta (`apps/api/src/_test/instrument.test.ts`): la stessa chiamata risponde `"sentry":"off"`.
 
 ## DB: dettagli
 
@@ -217,7 +217,8 @@ Senza una delle due il backend non manda errori a Sentry. La prova con un errore
 ## Copia prod → staging (S5)
 
 - **In ogni copia, senza eccezioni:** svuotare `session` e `verificationToken`, azzerare `access_token`, `refresh_token` e `id_token` di `account`. Sono credenziali.
-- **Dati dei clienti:** pseudonimizzazione deterministica (nomi, codici fiscali, telefoni, email, indirizzi, testo libero). Restano identici volumi, importi, stati, date, ID. Serve l'ok del committente. **Decisione aperta.**
+- **Dati dei clienti:** pseudonimizzazione deterministica (nomi, codici fiscali, telefoni, email, indirizzi, testo libero). Restano identici volumi, importi, stati, date, ID. Serve l'ok del committente. **Deciso il 2026-12-10 da Leonardo: la copia nello staging è pseudonimizzata.**
+- **La prova del committente su staging:** entra con Microsoft (Azure) e con il link via email, come oggi (lo staging ha il login di prova, `AUTH_TEST_LOGIN=true`). Dopo la copia gli utenti della prod esistono nel database dello staging, quindi `AUTH_ALLOWED_EMAILS` non li blocca: la lista serve solo a chi non c'è.
 - **I dati grezzi non escono dalle risorse di prod:**
   1. clone in un'istanza temporanea che solo il service account di prod e Leonardo possono leggere;
   2. sanitizzazione con SQL versionato;
@@ -245,7 +246,8 @@ Senza una delle due il backend non manda errori a Sentry. La prova con un errore
 - [ ] **GCP:** budget alert sul progetto `mito-crm`.
 - [ ] **Vercel:** `BACKEND_URL` nel solo progetto di staging, per accendere la rewrite (B2).
 - [ ] **Slack:** webhook per `#mito-cron-staging` e `#mito-cron-prod`.
-- [ ] **Committente:** ok sulla copia pseudonimizzata della prod nello staging.
+- [ ] **Committente:** ok sulla copia pseudonimizzata della prod nello staging (pseudonimizzata per scelta di Leonardo, 2026-12-10).
+- [ ] **Committente, dopo S5:** la prova sullo staging, con il login Microsoft (Azure) e con il link via email, come oggi. Con gli utenti copiati dalla prod `AUTH_ALLOWED_EMAILS` non lo blocca.
 - [ ] **Omar:** condividere questo piano e le regole per il codice nuovo.
 - [ ] **Prod:** ogni lettura o dump della prod lo fa o lo autorizza Leonardo, ogni volta.
 
@@ -260,7 +262,7 @@ Senza una delle due il backend non manda errori a Sentry. La prova con un errore
 - **Cron non idempotente** (`updateCustomerAge`): lock, registro per giorno, zero retry, mai due scheduler insieme.
 - **Il chiamante mattutino sconosciuto dei cron di prod** (sessione del 2026-10-13 in `brain/specs/crm/sezione-contatti/PLAN.md`).
 - **Costi:** `min-instances=1` per ambiente e HA del DB in prod. Cloud SQL di staging è `db-g1-small` (core condiviso, 1,7 GB), zonale, con 10 GB di SSD, backup e PITR: qualche decina di euro al mese. Per la prod la scelta del tipo va fatta con le misure dello staging.
-- **Limite di 12 funzioni del piano Hobby di Vercel:** il 2026-10-19 il deploy di staging da `dev` è fallito con "No more than 12 Serverless Functions can be added to a Deployment on the Hobby plan". Lo staging resta sul deploy precedente; anche il prossimo rilascio di prod è a rischio. Decisione aperta: piano Pro per il team `spatalos-projects`, o meno funzioni.
+- **Limite di 12 funzioni del piano Hobby di Vercel:** il 2026-10-19 il deploy di staging da `dev` è fallito con "No more than 12 Serverless Functions can be added to a Deployment on the Hobby plan". Lo staging resta sul deploy precedente; anche il prossimo rilascio di prod è a rischio. Decisione aperta: piano Pro per il team `spatalos-projects`, o meno funzioni. **Per il rilascio non vale più (2026-12-10):** lo staging dal 2026-10-28 e la prod dalla finestra pubblicano solo l'app React, statica e senza funzioni (R9 di [[chore/roadmap-nuovo-stack]]).
 
 ## Dismissioni (dopo 2–4 settimane di prod stabile)
 
@@ -326,3 +328,8 @@ Senza una delle due il backend non manda errori a Sentry. La prova con un errore
     - il login del backend: con `BACKEND_AUTH` lo fa il backend, che senza le variabili di Azure e di SendGrid non ha nessun provider (`packages/server/src/betterAuth/`). `apps/api/gcp/login-staging.sh`, una volta, chiede `AZURE_AD_*`, `SENDGRID_*` e `BETTER_AUTH_SECRET` senza mostrarle (con dei nomi come argomenti chiede solo quelli), con gli stessi valori dell'ambiente Production del progetto Vercel di staging ([[chore/staging-vercel]], passo 4), e le salva nei secret `STAGING_<nome>`, leggibili solo dal service account `mito-crm-staging`. `deploy-staging.sh` li passa a ogni deploy, con `AUTH_ALLOWED_EMAILS` uguale a quella del progetto Vercel di staging (`info@sevedemo.com,info@spatalo.tech`). Lo script va lanciato prima del merge che porta questi secret in `deploy-staging.sh`: senza, quel deploy fallisce al passo della revisione e il traffico resta sulla revisione di prima;
     - ordine: `staging-db-access.sh` e `login-staging.sh` → copia fresca `node apps/api/gcp/copy-dev-to-staging.mjs --replace` → build e `deploy-staging.sh` dell'immagine con B3a e B4 → `/health` e un lancio a mano di `update` (deve rispondere `skipped`, perché la copia porta con sé `cron_run`). Da lì il progetto Vercel di staging va acceso con `BACKEND_URL`, `BACKEND_AUTH` e `BACKEND_REST` insieme: Next non deve più leggere Supabase di sviluppo per le sessioni. Dopo il deploy di Vercel, `GET https://staging-crm.dbmito.it/api/auth/get-session` senza cookie risponde `null`, e la richiesta compare nel log delle richieste di Cloud Run. Con better-auth `/api/auth/providers` di NextAuth risponde 404;
     - rollback: `deploy-staging.sh` della revisione precedente (`gcloud run services update-traffic --to-revisions=<revisione>=100`).
+- 2026-12-10, la prod:
+  - la PR D di better-auth ([PR #166](https://github.com/omardeangelis/mito-micro-services/pull/166)) è in `dev`, unita prima di G2 per decisione di Leonardo: G2 si fa sullo staging finale. Da lì NextAuth non c'è più, e nessuno script di `apps/api/gcp/` passa `NEXTAUTH_*`;
+  - gli script di prod di [[chore/runbook-finestra-prod]] sono in `dev`: le risorse (M1–M7, [PR #167](https://github.com/omardeangelis/mito-micro-services/pull/167)), il deploy da GitHub Actions con `deploy-production.yaml` (M8, M9, M11, M12, [PR #168](https://github.com/omardeangelis/mito-micro-services/pull/168)), `deploy-prod.sh` e `/internal/sentry-check` (M10, M16, [PR #169](https://github.com/omardeangelis/mito-micro-services/pull/169)). Mancano la copia e la sola lettura di Supabase (M13–M15). Il deploy di prod è GitHub Actions con Workload Identity Federation, come quello dello staging: un pool suo, `github-prod`, che accetta solo `refs/heads/main`;
+  - deciso un solo progetto Vercel di prod, con la sola app React: il rollback prima del go promuove la deployment di Next di oggi, dopo il go si corregge in avanti (fase P, "Rollback");
+  - S5: la copia nello staging è pseudonimizzata (scelta di Leonardo); il committente prova lo staging con Microsoft e con il link via email (sezione "Copia prod → staging").
