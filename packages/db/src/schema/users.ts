@@ -10,7 +10,6 @@ import {
   varchar,
   pgEnum,
 } from "drizzle-orm/pg-core"
-import { type AdapterAccount } from "next-auth/adapters"
 import { operators } from "./operators"
 
 export const userRoles = pgEnum("UserRole", ["ADMIN", "OPERATORE"])
@@ -50,15 +49,15 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   }),
 }))
 
+// NextAuth's tables: nothing writes them since better-auth (spec
+// auth-better-auth); PR E drops them
 export const accounts = createTable(
   "account",
   {
     userId: varchar("userId", { length: 255 })
       .notNull()
       .references(() => users.id),
-    type: varchar("type", { length: 255 })
-      .$type<AdapterAccount["type"]>()
-      .notNull(),
+    type: varchar("type", { length: 255 }).notNull(),
     provider: varchar("provider", { length: 255 }).notNull(),
     providerAccountId: varchar("providerAccountId", { length: 255 }).notNull(),
     refresh_token: text("refresh_token"),

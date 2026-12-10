@@ -10,7 +10,7 @@ import { chatToOperator } from "@mito/db/schema/relations/chatToOperator"
 import { alert, task } from "@mito/db/schema/task"
 import { taskEventLog } from "@mito/db/schema/taskEventLog"
 import { authSessions } from "@mito/db/schema/auth"
-import { accounts, sessions, users } from "@mito/db/schema/users"
+import { accounts, users } from "@mito/db/schema/users"
 import { Db, type DbClient } from "../../../effect/db"
 import { actorOf } from "../../contact/actor"
 import { deactivateOperator, deactivationImpact } from "../deactivate"
@@ -124,18 +124,20 @@ const userOf = async (operatorId: number) => {
   return row!.user
 }
 
+// A better-auth session (spec auth-better-auth)
 const addSession = async (userId: string) => {
-  const sessionToken = `session-${userId}-${Math.random()}`
-  await testDb.insert(sessions).values({
-    sessionToken,
+  const token = `session-${userId}-${Math.random()}`
+  await testDb.insert(authSessions).values({
+    id: `id-${token}`,
+    token,
     userId,
-    expires: new Date("2099-01-01T00:00:00.000Z"),
+    expiresAt: new Date("2099-01-01T00:00:00.000Z"),
   })
-  return sessionToken
+  return token
 }
 
 const sessionsOf = (userId: string) =>
-  testDb.select().from(sessions).where(eq(sessions.userId, userId))
+  testDb.select().from(authSessions).where(eq(authSessions.userId, userId))
 
 /** Customers, tasks, practices, log, users and sessions, as they are now. */
 const snapshot = async () => ({
@@ -149,8 +151,8 @@ const snapshot = async () => ({
   users: await testDb.select().from(users).orderBy(asc(users.id)),
   sessions: await testDb
     .select()
-    .from(sessions)
-    .orderBy(asc(sessions.sessionToken)),
+    .from(authSessions)
+    .orderBy(asc(authSessions.token)),
 })
 
 /** An operator with a customer, an active contact, a practice and a session. */
@@ -486,7 +488,7 @@ describe("deactivateOperator: cosa sposta e cosa no", () => {
   )
 
   it.effect(
-    "disattiva l'utente con l'admin in disabled_by e ne cancella le sessioni (AC8a, AC8e)",
+    "disattiva l'utente con l'admin in disabled_by e ne cancella le sessioni di better-auth, solo le sue (AC8a, AC8e; AC15 di auth-better-auth)",
     () =>
       Effect.gen(function* () {
         const seed = yield* Effect.promise(() => seedAll())
@@ -503,38 +505,10 @@ describe("deactivateOperator: cosa sposta e cosa no", () => {
         ).toEqual([])
         expect(
           yield* Effect.promise(() => sessionsOf(seed.colleague.userId))
-        ).toMatchObject([{ sessionToken: seed.otherSession }])
+        ).toMatchObject([{ token: seed.otherSession }])
         expect(
           (yield* Effect.promise(() => userOf(seed.target.id))).disabledAt
         ).toBeNull()
-      })
-  )
-
-  it.effect(
-    "cancella anche le sessioni di better-auth dell'utente, solo le sue (spec auth-better-auth, AC15)",
-    () =>
-      Effect.gen(function* () {
-        const seed = yield* Effect.promise(() => seedAll())
-        const addAuthSession = (userId: string) =>
-          testDb.insert(authSessions).values({
-            id: `auth-${userId}`,
-            token: `token-${userId}`,
-            userId,
-            expiresAt: new Date("2099-01-01T00:00:00.000Z"),
-          })
-        yield* Effect.promise(() => addAuthSession(seed.leaving.userId))
-        yield* Effect.promise(() => addAuthSession(seed.colleague.userId))
-
-        yield* run(seed)
-
-        expect(
-          yield* Effect.promise(() =>
-            testDb
-              .select({ userId: authSessions.userId })
-              .from(authSessions)
-              .orderBy(asc(authSessions.userId))
-          )
-        ).toEqual([{ userId: seed.colleague.userId }])
       })
   )
 

@@ -46,24 +46,6 @@ describe("auth sul backend", () => {
     expect(body.user.id).toBe(operator.userId)
   })
 
-  it("/api/auth/session risponde la sessione nella forma di NextAuth, {} senza (D16)", async () => {
-    const operator = await createOperator()
-    const { cookie } = await signIn(operator.userId)
-
-    const signedIn = await app.request("/api/auth/session", {
-      headers: { cookie },
-    })
-    const signedOut = await app.request("/api/auth/session")
-
-    const body = (await signedIn.json()) as {
-      user: { id: string }
-      expires: string
-    }
-    expect(body.user.id).toBe(operator.userId)
-    expect(new Date(body.expires).valueOf()).toBeGreaterThan(Date.now())
-    expect(await signedOut.json()).toEqual({})
-  })
-
   it("il cookie di una sessione NextAuth ancora valida non dà sessione (AC20)", async () => {
     const operator = await createOperator()
     await testDb.insert(sessions).values({

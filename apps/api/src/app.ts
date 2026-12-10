@@ -58,15 +58,6 @@ app.all(
     (await authUser(c.req.raw)) ?? new Response(null, { status: 500 })
 )
 
-// NextAuth's session, as the frontend of the deploy before better-auth reads
-// it (src/trpc/backendSession.ts): `{}` without one. Only while Vercel and
-// Cloud Run may serve different deploys; PR D of spec auth-better-auth drops
-// it (D16)
-app.get("/api/auth/session", () => {
-  const session = requestSession.getStore()?.session
-  return Response.json(session ?? {})
-})
-
 app.all("/api/auth/*", (c) => authHandler(getAuth())(c.req.raw))
 
 app.route("/", restRoutes())
