@@ -160,19 +160,24 @@ try {
         `Caricamento del dump non riuscito: ${(uploadError as Error).message}`
       )
     } else {
-      const remote = output("gcloud", [
-        "storage",
-        "objects",
-        "describe",
-        object,
-        "--format=value(md5_hash)",
-        `--project=${PROJECT}`,
-      ]).trim()
+      let remote = ""
+      try {
+        remote = output("gcloud", [
+          "storage",
+          "objects",
+          "describe",
+          object,
+          "--format=value(md5_hash)",
+          `--project=${PROJECT}`,
+        ]).trim()
+      } catch (error) {
+        console.error((error as Error).message)
+      }
       archived = remote === digest.md5Base64
       console.log(
         archived
           ? `Dump archiviato: ${object}, ${humanSize(digest.bytes)}, md5 ${digest.md5}`
-          : `L'oggetto ${object} non ha l'md5 del dump (${remote}, atteso ${digest.md5Base64})`
+          : `L'oggetto ${object} non ha l'md5 del dump (${remote || "non letto"}, atteso ${digest.md5Base64})`
       )
     }
     if (!archived) {

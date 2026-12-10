@@ -16,7 +16,7 @@ import {
 /** `"table.column"` of every column of the Drizzle schema. */
 const schemaColumns = () =>
   new Set(
-    Object.values(schema)
+    (Object.values(schema) as unknown[])
       .filter((value): value is PgTable => is(value, PgTable))
       .flatMap((table) => {
         const { name, columns } = getTableConfig(table)

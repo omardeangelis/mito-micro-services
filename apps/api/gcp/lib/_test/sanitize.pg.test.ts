@@ -242,7 +242,7 @@ describe.skipIf(!hasTestDatabase)("sanitizeDatabase", () => {
         birthday_date,
       }))
     )
-    const [c1, c2, c3] = after as [Customer, Customer, Customer]
+    const [c1, c2, c3] = [...after] as [Customer, Customer, Customer]
     for (const column of [
       "fullname",
       "name",
