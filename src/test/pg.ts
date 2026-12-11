@@ -191,25 +191,28 @@ export const activeTasksOf = (customerId: string) =>
     )
     .orderBy(asc(schema.task.id))
 
+/** The connections of the hold* helpers still in their transaction. */
+const held = new Set<postgres.Sql>()
+
 /**
- * Locks the customer's row from a transaction of the test, on a connection of
- * its own, as `lockCustomer` does: a call that locks the same customer waits
- * until `release`. `db` writes inside that transaction, as a colleague's call
- * holding the lock would.
+ * Opens a transaction of the test on a connection of its own and runs `lock`
+ * in it; returns once `lock` holds what it locks. `release` commits it, and a
+ * test that ends before calling `release` (a failure, a timeout) has its
+ * connection closed by `releaseHeldLocks` after it: the transaction rolls back
+ * and its locks can't block the next test's `resetDb`.
  */
-export async function holdCustomerLock(customerId: string) {
+async function holdInTransaction(
+  lock: (db: ReturnType<typeof drizzle<typeof schema>>) => Promise<void>
+) {
   // One connection: postgres.js then takes a BEGIN outside `begin`
   const client = connect(testDatabaseName, 1)
   const db = drizzle(client, { schema })
+  held.add(client)
   try {
     await client`BEGIN`
-    const [customer] = await db
-      .select({ id: schema.customers.id })
-      .from(schema.customers)
-      .where(eq(schema.customers.id, customerId))
-      .for("update")
-    if (!customer) throw new Error(`No customer ${customerId} to lock`)
+    await lock(db)
   } catch (error) {
+    held.delete(client)
     await client.end()
     throw error
   }
@@ -218,50 +221,75 @@ export async function holdCustomerLock(customerId: string) {
     /** Commits the test's transaction, which frees the lock. */
     release: async () => {
       await client`COMMIT`
+      held.delete(client)
       await client.end()
     },
   }
 }
+
+/**
+ * Closes the connections of the hold* helpers that a test left in their
+ * transaction, rolling it back. `pg.setup.ts` calls it after each test.
+ */
+export async function releaseHeldLocks() {
+  const left = [...held]
+  held.clear()
+  await Promise.all(left.map((client) => client.end({ timeout: 1 })))
+}
+
+/**
+ * Locks the customer's row from a transaction of the test, on a connection of
+ * its own, as `lockCustomer` does: a call that locks the same customer waits
+ * until `release`. `db` writes inside that transaction, as a colleague's call
+ * holding the lock would.
+ */
+export const holdCustomerLock = (customerId: string) =>
+  holdInTransaction(async (db) => {
+    const [customer] = await db
+      .select({ id: schema.customers.id })
+      .from(schema.customers)
+      .where(eq(schema.customers.id, customerId))
+      .for("update")
+    if (!customer) throw new Error(`No customer ${customerId} to lock`)
+  })
 
 /**
  * Locks the practice's row from a transaction of the test, on a connection of
  * its own: a call that locks or updates the same practice waits until
  * `release`.
  */
-export async function holdPracticeLock(praticaId: string) {
-  const client = connect(testDatabaseName, 1)
-  const db = drizzle(client, { schema })
-  try {
-    await client`BEGIN`
+export const holdPracticeLock = (praticaId: string) =>
+  holdInTransaction(async (db) => {
     const [practice] = await db
       .select({ praticaId: schema.practices.praticaId })
       .from(schema.practices)
       .where(eq(schema.practices.praticaId, praticaId))
       .for("update")
     if (!practice) throw new Error(`No practice ${praticaId} to lock`)
-  } catch (error) {
-    await client.end()
-    throw error
-  }
-  return {
-    /** Commits the test's transaction, which frees the lock. */
-    release: async () => {
-      await client`COMMIT`
-      await client.end()
-    },
-  }
-}
+  })
+
+/**
+ * Locks the import run's row (a Wave) `FOR UPDATE` from a transaction of the
+ * test, on a connection of its own: a call that locks the same run waits
+ * until `release`.
+ */
+export const holdImportRunLock = (runId: number) =>
+  holdInTransaction(async (db) => {
+    const [run] = await db
+      .select({ id: schema.importRun.id })
+      .from(schema.importRun)
+      .where(eq(schema.importRun.id, runId))
+      .for("update")
+    if (!run) throw new Error(`No import run ${runId} to lock`)
+  })
 
 /**
  * Disables the user from a transaction of the test, on a connection of its
  * own, after locking its row `FOR UPDATE` as a deactivation does: a call that
  * locks the same user waits until `release`, then reads it disabled.
  */
-export async function holdUserDisabling(userId: string) {
-  const client = connect(testDatabaseName, 1)
-  const db = drizzle(client, { schema })
-  try {
-    await client`BEGIN`
+export const holdUserDisabling = (userId: string) =>
+  holdInTransaction(async (db) => {
     const [user] = await db
       .select({ id: schema.users.id })
       .from(schema.users)
@@ -272,18 +300,7 @@ export async function holdUserDisabling(userId: string) {
       .update(schema.users)
       .set({ disabledAt: new Date() })
       .where(eq(schema.users.id, userId))
-  } catch (error) {
-    await client.end()
-    throw error
-  }
-  return {
-    /** Commits the test's transaction, which frees the lock. */
-    release: async () => {
-      await client`COMMIT`
-      await client.end()
-    },
-  }
-}
+  })
 
 /**
  * Waits until `n` backends of the test database wait for a lock, so the calls

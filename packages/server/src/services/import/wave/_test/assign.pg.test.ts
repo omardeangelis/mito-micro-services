@@ -14,6 +14,7 @@ import {
   activeTasksOf,
   hasTestDatabase,
   holdCustomerLock,
+  holdImportRunLock,
   holdUserDisabling,
   migrateUpTo,
   pgDb,
@@ -147,19 +148,9 @@ describe.skipIf(!hasTestDatabase)("assignWave su Postgres vero", () => {
 
         // The Wave's row held FOR UPDATE stops both at their first lock; once
         // freed, no customer orders them, and the second finds no row yet and
-        // hits the unique id of the first (23505)
-        let release: () => void = () => undefined
-        const freed = new Promise<void>((resolve) => {
-          release = resolve
-        })
-        const holding = pgDb.transaction(async (tx) => {
-          await tx
-            .select({ id: importRun.id })
-            .from(importRun)
-            .where(eq(importRun.id, runId))
-            .for("update")
-          await freed
-        })
+        // hits the unique id of the first (23505). The lock is held before
+        // they start: otherwise one of them could take it first
+        const held = yield* given(() => holdImportRunLock(runId))
         const first = yield* Effect.forkChild(
           assignWave(request).pipe(provideServer, Effect.exit)
         )
@@ -167,8 +158,7 @@ describe.skipIf(!hasTestDatabase)("assignWave su Postgres vero", () => {
           assignWave(request).pipe(provideServer, Effect.exit)
         )
         yield* given(() => waitUntilBlocked(2))
-        release()
-        yield* given(() => holding)
+        yield* given(() => held.release())
         const [a, b] = yield* Effect.all([
           Fiber.join(first),
           Fiber.join(second),

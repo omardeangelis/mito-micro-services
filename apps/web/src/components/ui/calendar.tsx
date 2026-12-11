@@ -12,7 +12,7 @@ import {
   type DayButton,
   type Labels,
 } from "react-day-picker"
-import { it } from "react-day-picker/locale"
+import { it } from "react-day-picker/locale/it"
 
 import { Button, buttonVariants } from "@/components/ui/button"
 

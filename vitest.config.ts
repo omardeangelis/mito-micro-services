@@ -127,6 +127,10 @@ export default defineConfig({
         include: [pgTests],
         exclude: defaultExclude,
         setupFiles: ["src/test/setup.ts", "src/test/pg.setup.ts"],
+        // Above the 5 s `waitUntilBlocked` gives the calls to queue behind a
+        // held lock, so a call that never queues fails with its message
+        // instead of the bare timeout of the test
+        testTimeout: 15_000,
       }),
       inTimeZone("utc", "UTC"),
       inTimeZone("rome", "Europe/Rome"),
