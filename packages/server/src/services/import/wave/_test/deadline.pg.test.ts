@@ -8,6 +8,7 @@ import { failureTag, provideServer } from "@/test/effect"
 import { createOperator } from "@/test/factories"
 import {
   hasTestDatabase,
+  holdImportRunLock,
   migrateUpTo,
   pgDb,
   resetDb,
@@ -40,35 +41,6 @@ const seed = (deadline: string) =>
     return run!.id
   })
 
-/** Holds the Wave's row `FOR UPDATE` until `release` */
-const holdRun = (runId: number) =>
-  given(async () => {
-    let release: () => void = () => undefined
-    const freed = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    let locked: () => void = () => undefined
-    const isLocked = new Promise<void>((resolve) => {
-      locked = resolve
-    })
-    const holding = pgDb.transaction(async (tx) => {
-      await tx
-        .select({ id: importRun.id })
-        .from(importRun)
-        .where(eq(importRun.id, runId))
-        .for("update")
-      locked()
-      await freed
-    })
-    await isLocked
-    return {
-      release: async () => {
-        release()
-        await holding
-      },
-    }
-  })
-
 const deadlineOf = async (runId: number) => {
   const [run] = await pgDb
     .select({ deadline: importRun.deadline })
@@ -92,7 +64,7 @@ describe.skipIf(!hasTestDatabase)("setDeadline su Postgres vero", () => {
       Effect.gen(function* () {
         const runId = yield* seed("2099-01-10")
 
-        const held = yield* holdRun(runId)
+        const held = yield* given(() => holdImportRunLock(runId))
         const later = yield* Effect.forkChild(
           setDeadline(runId, { deadline: "2099-03-01", kind: "extend" }).pipe(
             provideServer,
@@ -127,7 +99,7 @@ describe.skipIf(!hasTestDatabase)("setDeadline su Postgres vero", () => {
       Effect.gen(function* () {
         const runId = yield* seed("2099-01-10")
 
-        const held = yield* holdRun(runId)
+        const held = yield* given(() => holdImportRunLock(runId))
         const first = yield* Effect.forkChild(
           setDeadline(runId, { deadline: "2099-03-01", kind: "extend" }).pipe(
             provideServer,

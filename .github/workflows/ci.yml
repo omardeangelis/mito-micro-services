@@ -121,7 +121,10 @@ jobs:
   web:
     name: Web
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Vitest is ~1000 CPU-seconds of jsdom files on 3 workers, and the runner's
+    # speed alone moves it a lot: on the same commit 298 s in one run, 473 s in
+    # another, with the install at 6 s or 74 s. 10 minutes cancelled a green run
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

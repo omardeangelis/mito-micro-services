@@ -7,7 +7,16 @@ import { describe, expect, it } from "vitest"
 // in its data layer and harness, and in the tests. The code is linted as the
 // content of a file of each, with the app's config
 const ROOT = resolve(import.meta.dirname, "../..")
-const eslint = new ESLint({ cwd: ROOT })
+const eslint = new ESLint({
+  cwd: ROOT,
+  // The ban is a syntax rule: only it runs, and without the TypeScript
+  // program of the app that the type-aware rules need, which takes seconds
+  // to build
+  ruleFilter: ({ ruleId }) => ruleId === "no-restricted-imports",
+  overrideConfig: {
+    languageOptions: { parserOptions: { projectService: false } },
+  },
+})
 
 const FILES = [
   "src/routes/NotFound.tsx",
